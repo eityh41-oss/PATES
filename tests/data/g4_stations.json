@@ -1,0 +1,34 @@
+{
+ "schema": "pates/station_config/v1",
+ "stations": [
+  {
+   "station_index": 0,
+   "station_id": "s0",
+   "plugs": 6
+  },
+  {
+   "station_index": 1,
+   "station_id": "s1",
+   "plugs": 4
+  }
+ ],
+ "paths": [
+  {
+   "qbm_path_id": "p1",
+   "charge_link_id": "a",
+   "station_index": 0
+  },
+  {
+   "qbm_path_id": "p2",
+   "charge_link_id": "c",
+   "station_index": 1
+  }
+ ],
+ "service": {
+  "trigger_soc": 0.4,
+  "target_soc": 0.8,
+  "battery_kwh": 60.0,
+  "plug_power_kw": 120.0,
+  "efficiency": 0.95
+ }
+}

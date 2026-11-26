@@ -1,0 +1,42 @@
+{
+ "conservation": {
+  "energy_charged_kwh": 5003.601810450833,
+  "energy_consumed_kwh": 5013.115937801645,
+  "energy_exited_kwh": 19400.657953544098,
+  "energy_in_station_kwh": 13437.234067239253,
+  "energy_injected_kwh": 32955.0,
+  "energy_lost_to_depletion_kwh": 0.018855300888935743,
+  "energy_on_road_kwh": 107.5749965649209,
+  "energy_rel_residual": 6.229645223546046e-16,
+  "energy_residual_kwh": 2.3646862246096134e-11,
+  "vehicle_clipped": 0.0,
+  "vehicle_demand": 1299.9999999999995,
+  "vehicle_depleted": 0.02514040118524765,
+  "vehicle_exited": 627.7907256344041,
+  "vehicle_in_station": 669.9220829808656,
+  "vehicle_injected": 1299.9999999999995,
+  "vehicle_on_road": 2.262050983544798,
+  "vehicle_origin_queue": 0.0,
+  "vehicle_residual": -2.2737367544323206e-13
+ },
+ "station": {
+  "censored": true,
+  "charging_mass": 9.999999999999995,
+  "empty_tolerance": 8.321636877054117e-07,
+  "energy_delivered_kwh": 5003.601810450833,
+  "exit_mass": 0.0,
+  "horizon_epoch": 270,
+  "last_service_epoch": 269,
+  "mean_dwell_h": 1.5220944998354613,
+  "mean_dwell_steps": 91.32566999012768,
+  "peak_power_kw": 1199.9999999999998,
+  "peak_queue_veh": 746.9599216002114,
+  "queue_cleared_epoch": null,
+  "station_rule": "proportional_service_fluid_pool",
+  "total_in": 832.1636877054117,
+  "total_out": 162.2416047245457,
+  "unserved_mass": 659.9220829808656,
+  "waiting_mass": 659.9220829808656
+ },
+ "total_steps": 270
+}

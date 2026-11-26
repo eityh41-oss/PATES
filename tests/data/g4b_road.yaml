@@ -1,0 +1,93 @@
+energy:
+  omega:
+  - 4.23e-07
+  - -6.44e-05
+  - 0.00259
+  - -0.0036
+  - 0.0403
+  L_max_km: 150.0
+  v_floor_kmh: 1.0
+  v_valid_max_kmh: 60.0
+  xi0_per_h: 0.0
+fd_default:
+  vf: 60.0
+  capacity: 1474.0
+  kc: 46.1
+  kj: 143.0
+observables:
+  low_soc_threshold: 0.3
+numerics:
+  dt_minutes: 1.0
+  num_soc_bins: 40
+  state_layout: sparse
+  boundary_mode: deplete
+  seed: 0
+  dt_floor_min: 1.0
+scenarios:
+  g4:
+    horizon_minutes: 150
+    arrival_soc: 0.7
+    incident: null
+    network:
+      links:
+      - id: o1
+        from: n0
+        to: n1
+        length_km: 3.0
+        lanes: 1
+      - id: a
+        from: n1
+        to: n2
+        length_km: 2.0
+        lanes: 1
+      - id: b
+        from: n2
+        to: n3
+        length_km: 0.5
+        lanes: 1
+      - id: c
+        from: n1
+        to: n3
+        length_km: 2.5
+        lanes: 1
+      - id: d
+        from: n3
+        to: n4
+        length_km: 3.0
+        lanes: 2
+      paths:
+      - id: p1
+        links:
+        - o1
+        - a
+        - b
+        - d
+        proportion: 0.5
+      - id: p2
+        links:
+        - o1
+        - c
+        - d
+        proportion: 0.5
+      arrivals:
+        o1: 400.0
+    time_varying_arrivals:
+      enabled: true
+      file: g4_tv.csv
+      mode: path_flow
+      interpolation: step
+      units: vehph
+      path_id_column: path_id
+      path_id_prefix: p
+    per_path_soc_distribution:
+      enabled: true
+      file: g4_soc.csv
+      path_id_column: path_id
+      path_id_prefix: p
+      discrete_pmf:
+      - - 0.3125
+        - 0.2
+      - - 0.4125
+        - 0.5
+      - - 0.5125
+        - 0.3

@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PATES App</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/i18n.js" defer></script>
+  <script src="/static/charts.js" defer></script>
+  <script src="/static/network.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-play" viewBox="0 0 16 16"><path d="M5 3.2v9.6L12.5 8z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 16 16"><path d="M5.5 3.5v9M10.5 3.5v9" stroke-width="2"/></symbol>
+    <symbol id="i-replay" viewBox="0 0 16 16"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5"/><path d="M4.3 1.9v2.9h2.9"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 16 16"><path d="M8 10.5V2.5M4.8 5.6 8 2.5l3.2 3.1M2.5 10.5v3h11v-3"/></symbol>
+    <symbol id="i-download" viewBox="0 0 16 16"><path d="M8 2.5v8M4.8 7.4 8 10.5l3.2-3.1M2.5 10.5v3h11v-3"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></symbol>
+    <symbol id="i-check" viewBox="0 0 16 16"><path d="m3 8.5 3.2 3.2L13 4.8"/></symbol>
+    <symbol id="i-x" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 16 16"><path d="M8 2.2 14.5 13.5h-13zM8 6.5v3.2M8 11.6v.2"/></symbol>
+    <symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.2v4M8 4.9v.2"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8z"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <svg class="logo" viewBox="0 0 28 28" aria-hidden="true">
+          <rect class="logo-bg" x="0.5" y="0.5" width="27" height="27" rx="7"/>
+          <path d="M5 21c4-1 5.5-5 9-6.5S20 12 23 7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.1 4.2"/>
+          <path d="M15.5 6.5 11 15h4l-2 7 6.5-9.5h-4l2-6z" fill="#fff" stroke="none"/>
+        </svg>
+        <span class="wordmark">PATES</span>
+        <span class="subtitle" data-i18n="tagline">Traffic–energy charging-load simulator</span>
+      </div>
+      <div class="top-actions">
+        <span id="version" class="chip"></span>
+        <div class="segmented small" role="group" aria-label="Language">
+          <button type="button" data-lang="en" aria-pressed="true">EN</button>
+          <button type="button" data-lang="zh" aria-pressed="false">中文</button>
+        </div>
+        <button type="button" id="theme" class="icon-btn" aria-label="Toggle dark mode">
+          <svg class="ico"><use href="#i-moon"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <aside class="panel" aria-labelledby="settings-title">
+      <h2 id="settings-title" class="visually-hidden" data-i18n="settings">Settings</h2>
+      <form id="form" novalidate>
+        <div class="steps">
+          <details class="step" open>
+            <summary><span class="num">1</span><span class="step-title" data-i18n="step1">Scenario</span><span class="step-sum" id="sum1"></span><svg class="ico chev"><use href="#i-chevron"/></svg></summary>
+            <div class="step-body">
+              <div class="segmented full" role="radiogroup" aria-label="Scenario source">
+                <label><input type="radio" name="source" value="example" checked><span data-i18n="src_example">Built-in example</span></label>
+                <label><input type="radio" name="source" value="upload"><span data-i18n="src_upload">Upload files</span></label>
+              </div>
+              <div id="example-box">
+                <div id="example-list" class="example-list"></div>
+              </div>
+              <div id="upload-box" hidden>
+                <label class="drop" id="drop-config">
+                  <input id="file-config" type="file" accept=".yaml,.yml,.json">
+                  <svg class="ico"><use href="#i-upload"/></svg>
+                  <span><strong data-i18n="file_config">Road network &amp; demand</strong><small>.yaml · .yml · .json</small></span>
+                  <span class="file-pill" hidden></span>
+                </label>
+                <label class="drop" id="drop-stations">
+                  <input id="file-stations" type="file" accept=".json">
+                  <svg class="ico"><use href="#i-upload"/></svg>
+                  <span><strong data-i18n="file_stations">Charging stations</strong><small>.json</small></span>
+                  <span class="file-pill" hidden></span>
+                </label>
+              </div>
+              <p id="inspect-error" class="field-error" role="alert" hidden></p>
+            </div>
+          </details>
+
+          <details class="step" open>
+            <summary><span class="num">2</span><span class="step-title" data-i18n="step2">Simulation</span><span class="step-sum" id="sum2"></span><svg class="ico chev"><use href="#i-chevron"/></svg></summary>
+            <div class="step-body">
+              <div class="field">
+                <div class="label-row"><label for="hours" data-i18n="hours">How long is the demand period?</label><span class="info" tabindex="0" aria-describedby="tip-hours"><svg class="ico"><use href="#i-info"/></svg><span class="tip" role="tooltip" id="tip-hours" data-i18n="h_hours">Simulated hours with traffic demand, before the drain period.</span></span></div>
+                <div class="affix"><input id="hours" type="number" min="0" step="any" aria-describedby="tip-hours steps-note"><span class="suffix" data-i18n="u_h">h</span></div>
+                <small class="note" id="steps-note"></small>
+              </div>
+              <div class="field">
+                <span class="label" id="backend-label" data-i18n="backend">Compute backend</span>
+                <div class="segmented full" role="radiogroup" aria-labelledby="backend-label" id="backend-group">
+                  <label><input type="radio" name="backend" value="cpu" checked><span>CPU</span></label>
+                  <label><input type="radio" name="backend" value="cuda"><span>CUDA</span></label>
+                  <label><input type="radio" name="backend" value="cuda-graph"><span>CUDA Graph</span></label>
+                </div>
+              </div>
+              <details class="advanced">
+                <summary><svg class="ico chev"><use href="#i-chevron"/></svg><span data-i18n="advanced">Advanced</span></summary>
+                <div class="grid2">
+                  <div class="field span2">
+                    <label for="scenario" data-i18n="scenario">Scenario key</label>
+                    <select id="scenario"></select>
+                  </div>
+                  <div class="field">
+                    <div class="label-row"><label for="drain_steps" data-i18n="drain_steps">Drain steps</label><span class="info" tabindex="0" aria-describedby="tip-drain"><svg class="ico"><use href="#i-info"/></svg><span class="tip" role="tooltip" id="tip-drain" data-i18n="h_drain">Zero-demand period that lets roads and stations empty.</span></span></div>
+                    <input id="drain_steps" type="number" min="0" step="1" aria-describedby="tip-drain">
+                  </div>
+                  <div class="field">
+                    <div class="label-row"><label for="dt_minutes" data-i18n="dt">Time step</label><span class="info right" tabindex="0" aria-describedby="tip-dt"><svg class="ico"><use href="#i-info"/></svg><span class="tip" role="tooltip" id="tip-dt" data-i18n="h_dt">Length of one model step.</span></span></div>
+                    <div class="affix"><input id="dt_minutes" type="number" min="0" step="any" aria-describedby="tip-dt"><span class="suffix">min</span></div>
+                  </div>
+                  <div class="field">
+                    <div class="label-row"><label for="num_soc_bins" data-i18n="bins">Energy bins</label><span class="info right" tabindex="0" aria-describedby="tip-bins"><svg class="ico"><use href="#i-info"/></svg><span class="tip" role="tooltip" id="tip-bins" data-i18n="h_bins">Number of remaining-energy (SOC) bins.</span></span></div>
+                    <input id="num_soc_bins" type="number" min="1" step="1" aria-describedby="tip-bins">
+                  </div>
+                  <div class="field" id="device-box" hidden>
+                    <label for="device" data-i18n="device">CUDA device</label>
+                    <input id="device" type="text" value="cuda:0">
+                  </div>
+                </div>
+              </details>
+            </div>
+          </details>
+
+          <details class="step" open>
+            <summary><span class="num">3</span><span class="step-title" data-i18n="step3">Demand &amp; charging</span><span class="step-sum" id="sum3"></span><button type="button" id="reset" class="link-btn" data-i18n="reset">Reset</button><svg class="ico chev"><use href="#i-chevron"/></svg></summary>
+            <div class="step-body">
+              <div class="grid2">
+                <div class="field">
+                  <div class="label-row"><label for="demand_scale" data-i18n="demand_scale">Demand multiplier</label><span class="info" tabindex="0" aria-describedby="tip-demand"><svg class="ico"><use href="#i-info"/></svg><span class="tip" role="tooltip" id="tip-demand" data-i18n="h_demand">Scales every origin arrival rate.</span></span></div>
+                  <div class="affix prefix"><span class="pre">×</span><input id="demand_scale" type="number" min="0" step="any" aria-describedby="tip-demand"></div>
+                  <input type="range" id="demand_range" min="0.25" max="4" step="0.05" aria-label="Demand multiplier">
+                </div>
+                <div class="field">
+                  <div class="label-row"><label for="plug_scale" data-i18n="plug_scale">Plug multiplier</label><span class="info right" tabindex="0" aria-describedby="tip-plugs"><svg class="ico"><use href="#i-info"/></svg><span class="tip" role="tooltip" id="tip-plugs" data-i18n="h_plugs">Scales plugs at every station (rounded).</span></span></div>
+                  <div class="affix prefix"><span class="pre">×</span><input id="plug_scale" type="number" min="0" step="any" aria-describedby="tip-plugs"></div>
+                  <input type="range" id="plug_range" min="0.25" max="4" step="0.05" aria-label="Plug multiplier">
+                </div>
+              </div>
+              <div class="grid3">
+                <div class="field">
+                  <label for="plug_power_kw" data-i18n="plug_power">Plug power</label>
+                  <div class="affix"><input id="plug_power_kw" type="number" min="0" step="any"><span class="suffix">kW</span></div>
+                </div>
+                <div class="field">
+                  <label for="battery_kwh" data-i18n="battery">Battery</label>
+                  <div class="affix"><input id="battery_kwh" type="number" min="0" step="any"><span class="suffix">kWh</span></div>
+                </div>
+                <div class="field">
+                  <label for="efficiency" data-i18n="efficiency">Efficiency (0–1)</label>
+                  <input id="efficiency" type="number" min="0" max="1" step="any">
+                </div>
+              </div>
+              <div class="field">
+                <span class="label" data-i18n="soc_window">State of charge</span>
+                <div class="soc-bar" aria-hidden="true">
+                  <div class="soc-zone" id="soc-zone"></div>
+                  <div class="soc-mark" id="soc-trigger"></div>
+                  <div class="soc-mark target" id="soc-target"></div>
+                </div>
+                <div class="soc-scale" aria-hidden="true"><span>0</span><span>0.5</span><span>1</span></div>
+                <div class="grid2">
+                  <div class="field">
+                    <div class="label-row"><label for="trigger_soc"><span class="dot zone"></span><span data-i18n="trigger">Trigger SOC</span></label><span class="info" tabindex="0" aria-describedby="tip-trigger"><svg class="ico"><use href="#i-info"/></svg><span class="tip" role="tooltip" id="tip-trigger" data-i18n="h_trigger">Vehicles whose energy bin lies strictly below this SOC divert to charge.</span></span></div>
+                    <input id="trigger_soc" type="number" min="0" max="1" step="0.01" aria-describedby="tip-trigger">
+                  </div>
+                  <div class="field">
+                    <div class="label-row"><label for="target_soc"><span class="dot target"></span><span data-i18n="target">Target SOC</span></label><span class="info right" tabindex="0" aria-describedby="tip-target"><svg class="ico"><use href="#i-info"/></svg><span class="tip" role="tooltip" id="tip-target" data-i18n="h_target">Nominal target. Vehicles leave at the centre of the energy bin that contains it.</span></span></div>
+                    <input id="target_soc" type="number" min="0" max="1" step="0.01" aria-describedby="tip-target">
+                  </div>
+                </div>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div class="runbar">
+          <p id="dirty" class="dirty-note" role="status" hidden><span class="dirty-dot" aria-hidden="true"></span><span data-i18n="dirty">Inputs changed — run to update</span></p>
+          <button type="submit" id="run" class="btn primary block">
+            <svg class="ico run-icon"><use href="#i-play"/></svg><span class="spinner" aria-hidden="true"></span>
+            <span id="run-label" data-i18n="run">Run simulation</span>
+          </button>
+          <button type="button" id="play-main" class="btn secondary play-main" disabled><svg class="ico"><use href="#i-play"/></svg><span data-i18n="play">Play</span></button>
+        </div>
+      </form>
+    </aside>
+
+    <section class="results" aria-labelledby="results-title" aria-live="polite">
+      <h2 id="results-title" class="visually-hidden" data-i18n="results">Results</h2>
+      <div id="error" class="alert" role="alert" hidden></div>
+
+      <div id="empty" class="card empty">
+        <svg class="hero" viewBox="0 0 520 130" aria-hidden="true">
+          <g class="hero-line">
+            <circle cx="40" cy="40" r="7"/><circle cx="105" cy="28" r="7"/><circle cx="70" cy="95" r="7"/><circle cx="125" cy="88" r="7"/>
+            <path d="M46 38 98 30M44 46l22 43M77 95l41-6M109 34l14 47"/>
+            <path d="M160 65h56m-8-6 8 6-8 6"/>
+            <rect x="240" y="24" width="44" height="78" rx="7"/><rect x="249" y="35" width="26" height="18" rx="3"/>
+            <path d="M284 60h10a6 6 0 0 1 6 6v18a6 6 0 0 0 12 0V50M306 50v-10"/>
+            <path d="M332 65h56m-8-6 8 6-8 6"/>
+            <path d="M410 110V20M410 110h96"/>
+          </g>
+          <path class="hero-accent" d="M266 58l-6 13h6l-3 10 9-14h-6l3-9z"/>
+          <path class="hero-curve" d="M414 104c12 0 14-56 26-60s10 8 22 8 12-18 22-18 10 64 20 70"/>
+          <circle class="hero-dot" cx="105" cy="28" r="4"/>
+        </svg>
+        <h3 data-i18n="empty_title">See how traffic turns into charging load</h3>
+        <p class="muted" data-i18n="empty_text">PATES moves vehicles along their routes, sends low-battery cohorts to stations, and reports the grid load, queues and arrivals that follow.</p>
+        <button type="button" id="run-example" class="btn primary"><svg class="ico"><use href="#i-play"/></svg><span data-i18n="run_example">Run the built-in example</span></button>
+        <ul class="gets">
+          <li><svg class="ico"><use href="#i-check"/></svg><span data-i18n="get1">Grid-side charging load per station, in kW</span></li>
+          <li><svg class="ico"><use href="#i-check"/></svg><span data-i18n="get2">Queues and arrivals over time, with a vehicle-conservation check</span></li>
+          <li><svg class="ico"><use href="#i-check"/></svg><span data-i18n="get4">A network map that replays link and station states over time</span></li>
+          <li><svg class="ico"><use href="#i-check"/></svg><span data-i18n="get3">CSV, NPZ and JSON downloads at full resolution</span></li>
+        </ul>
+      </div>
+
+      <div id="skeleton" class="skeleton" hidden aria-hidden="true">
+        <div class="sk sk-title"></div>
+        <div class="kpis"><div class="sk sk-card"></div><div class="sk sk-card"></div><div class="sk sk-card"></div><div class="sk sk-card"></div></div>
+        <div class="sk sk-chart"></div>
+      </div>
+
+      <div id="result" hidden>
+        <div class="result-head">
+          <div class="head-main">
+            <h3 id="res-title"></h3>
+            <div class="chips" id="res-chips"></div>
+          </div>
+          <div class="head-side">
+            <div id="status" class="status"></div>
+            <div class="menu">
+              <button type="button" id="dl-btn" class="btn secondary" aria-haspopup="true" aria-expanded="false" aria-controls="dl-menu">
+                <svg class="ico"><use href="#i-download"/></svg><span data-i18n="download">Download</span><svg class="ico"><use href="#i-chevron"/></svg>
+              </button>
+              <div id="dl-menu" class="menu-pop" hidden></div>
+            </div>
+          </div>
+        </div>
+        <div id="kpis" class="kpis"></div>
+        <div id="net-card" class="card net-card">
+          <div class="card-head">
+            <h4 data-i18n="network">Network</h4>
+            <div class="segmented small" role="radiogroup" aria-label="Link metric" id="net-metric"></div>
+          </div>
+          <div id="net-legend" class="net-legend"></div>
+          <div id="net-box" class="net-box"></div>
+          <div class="net-controls" id="net-controls">
+            <button id="net-play" type="button" class="net-play"><svg class="ico"><use href="#i-play"/></svg></button>
+            <input id="net-slider" type="range" min="0" max="0" step="1" value="0">
+            <span id="net-time" class="net-time"></span>
+            <span id="net-readout" class="net-readout"></span>
+            <div class="segmented small" role="radiogroup" aria-label="Playback speed" id="net-speed"></div>
+          </div>
+        </div>
+        <div class="card charts-card">
+          <div class="card-head">
+            <h4 data-i18n="charts">Time series</h4>
+            <div class="segmented small" role="radiogroup" aria-label="Time resolution" id="res-group"></div>
+          </div>
+          <div id="legend" class="legend"></div>
+          <p id="legend-note" class="note legend-note" hidden></p>
+          <div id="chart-load" class="chart"></div>
+          <div id="chart-queue" class="chart"></div>
+          <div id="chart-arrivals" class="chart"></div>
+          <p id="chart-note" class="note"></p>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h4 data-i18n="stations">Stations</h4>
+            <input id="filter" type="search" class="filter" hidden>
+          </div>
+          <div class="table-wrap" id="table-wrap">
+            <table id="station-table"><thead><tr></tr></thead><tbody></tbody></table>
+          </div>
+        </div>
+        <details class="card details">
+          <summary><svg class="ico chev"><use href="#i-chevron"/></svg><span data-i18n="details">Run details</span></summary>
+          <div class="details-grid">
+            <div><h5 data-i18n="params_used">Parameters used</h5><table class="kv" id="params-list"></table></div>
+            <div><h5 data-i18n="station_report">Station report (summary.json)</h5><table class="kv" id="report-list"></table></div>
+          </div>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer"><span data-i18n="footer">The model runs on this computer; your data does not leave it.</span> <span id="footer-version"></span></footer>
+</body>
+</html>

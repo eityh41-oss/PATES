@@ -1,0 +1,76 @@
+energy:
+  omega:
+  - 4.23e-07
+  - -6.44e-05
+  - 0.00259
+  - -0.0036
+  - 0.0403
+  L_max_km: 150.0
+  v_floor_kmh: 1.0
+  v_valid_max_kmh: 60.0
+  xi0_per_h: 0.0
+numerics:
+  dt_minutes: 1.0
+  num_soc_bins: 40
+  state_layout: sparse
+  boundary_mode: deplete
+  seed: 0
+fd_default:
+  vf: 60.0
+  capacity: 1474.0
+  kc: 46.1
+  kj: 143.0
+observables:
+  low_soc_threshold: 0.3
+scenarios:
+  closed_loop_demo:
+    horizon_minutes: 180
+    network:
+      links:
+      - id: l1
+        from: n1
+        to: n2
+        length_km: 3.0
+        lanes: 1
+      - id: l2
+        from: n2
+        to: n3
+        length_km: 2.0
+        lanes: 1
+      - id: l3
+        from: n2
+        to: n4
+        length_km: 2.0
+        lanes: 1
+      - id: l4
+        from: n3
+        to: n4
+        length_km: 2.0
+        lanes: 1
+      - id: l5
+        from: n4
+        to: n5
+        length_km: 3.0
+        lanes: 1
+      paths:
+      - id: routeA
+        links:
+        - l1
+        - l3
+        - l5
+        proportion: 0.6
+      - id: routeB
+        links:
+        - l1
+        - l2
+        - l4
+        - l5
+        proportion: 0.4
+      arrivals:
+        l1: 120.0
+    arrival_soc: 0.5
+    incident:
+      link: l5
+      start_min: 20
+      end_min: 80
+      capacity_factor: 0.05

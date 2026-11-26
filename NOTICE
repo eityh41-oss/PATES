@@ -1,0 +1,15 @@
+PATES — third-party notices
+===========================
+
+PATES is released under the MIT License; see LICENSE.
+
+The traffic--energy propagation formulation builds on Hu, Ren and Hou (2026),
+"A queue-battery model for electrified traffic flow considering endogenous
+congestion propagation," Transportation Research Part C 186, 105620. The
+energy-efficiency coefficients are from Florio et al. (2021). These works are
+cited as scientific references; no copyrighted paper PDF is distributed with
+the package.
+
+Runtime dependencies (NumPy, PyYAML and optional PyTorch) remain under their
+respective licenses. Paper-analysis tooling may additionally use pandas,
+matplotlib, scipy and SUMO under their respective terms.

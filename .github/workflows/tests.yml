@@ -1,0 +1,94 @@
+name: tests
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install PATES and development tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Lint
+        run: python -m ruff check .
+      - name: Run test suite
+        run: python -m pytest -q
+
+  wheel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m build
+          python -m twine check dist/*
+      - name: Check the wheel file list
+        run: |
+          python - <<'EOF'
+          import glob, zipfile
+          names = sorted(zipfile.ZipFile(glob.glob("dist/*.whl")[0]).namelist())
+          allowed = {
+              "pates/__init__.py", "pates/__main__.py", "pates/cli.py", "pates/reporting.py",
+              "pates/_core/__init__.py", "pates/_core/cli.py", "pates/_core/config.py",
+              "pates/_core/energy.py", "pates/_core/gpu_engine.py", "pates/_core/model.py",
+              "pates/_core/network.py", "pates/_core/state_env.py",
+              "pates/_core/closed_loop/__init__.py", "pates/_core/closed_loop/cuda_step.py",
+              "pates/_core/closed_loop/link_series.py",
+              "pates/_core/closed_loop/per_station.py", "pates/_core/closed_loop/road_env.py",
+              "pates/_core/closed_loop/station_pool.py",
+              "pates/_core/closed_loop/station_pool_gpu.py",
+              "pates/_core/closed_loop/station_service.py",
+              "pates/examples/pates_closed_loop.yaml",
+              "pates/examples/pates_closed_loop_stations.json",
+              "pates/app/__init__.py", "pates/app/__main__.py", "pates/app/network.py",
+              "pates/app/server.py", "pates/app/service.py",
+              "pates/app/static/index.html", "pates/app/static/style.css",
+              "pates/app/static/app.js", "pates/app/static/charts.js",
+              "pates/app/static/i18n.js", "pates/app/static/network.js",
+          }
+          meta = {n for n in names if n.split("/")[0].endswith(".dist-info")}
+          extra = sorted(set(names) - allowed - meta)
+          missing = sorted(allowed - set(names))
+          assert not extra and not missing, (extra, missing)
+          print(f"{len(names)} files OK")
+          EOF
+      - name: Install only the wheel in a fresh environment
+        run: |
+          python -m venv /tmp/wheel-env
+          /tmp/wheel-env/bin/python -m pip install dist/*.whl
+      - name: Run the Quick start from the installed wheel
+        working-directory: /tmp
+        run: |
+          /tmp/wheel-env/bin/python - <<'EOF'
+          from importlib import resources
+          import pates
+          ex = resources.files("pates") / "examples"
+          s = pates.run_pates(ex / "pates_closed_loop.yaml", ex / "pates_closed_loop_stations.json",
+                              "/tmp/pates_quickstart", scenario="closed_loop_demo",
+                              steps=180, drain_steps=180)
+          c = s["conservation"]
+          assert pates.__file__.startswith("/tmp/wheel-env"), pates.__file__
+          assert abs(c["vehicle_residual"]) < 1e-8, c
+          assert abs(c["energy_rel_residual"]) < 1e-10, c
+          assert c["vehicle_on_road"] < 1e-6 and c["vehicle_in_station"] < 1e-6, c
+          print("peak queue", s["station"]["peak_queue_veh"])
+          EOF
+          /tmp/wheel-env/bin/pates-run --help > /dev/null
+          /tmp/wheel-env/bin/pates-app --help > /dev/null
