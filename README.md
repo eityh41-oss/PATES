@@ -404,6 +404,15 @@ draws power in columns `n .. n + d - 1` (the last one possibly at partial
 power) and the vehicles rejoin the road in step `n + d`. `queue_veh[:, n]` is
 the waiting mass after admission.
 
+This is one road step earlier than the convention of the accompanying paper
+and of its SUMO reference, where a vehicle that arrives in
+`((t - 1) * epoch_s, t * epoch_s]` is admitted at epoch `t` and draws power from
+the next interval on. Arrival, admission, completion and return times are the
+same under both conventions; only the station series are labelled one step
+earlier. Shifting every column of the PATES series by one epoch changes the
+paper's hourly load wMAPE by at most 0.057 percentage points (median 0.004)
+over its 200 scenarios.
+
 **Link series.** With `record_links=True` (CLI `--record-links`),
 `per_link.npz` holds link descriptors `link_ids`, `from_node`, `to_node`,
 `length_km`, `lanes`, `free_speed_kmh`, `jam_vehicles` (jam density x length x
