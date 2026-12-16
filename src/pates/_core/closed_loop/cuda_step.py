@@ -1,4 +1,32 @@
-"""Small fixed-buffer adapter for replaying a captured station operation."""
+"""CUDA graph capture helper and a fixed-buffer adapter for station replays."""
+
+import contextlib
+import inspect
+import threading
+
+# One graph capture at a time per process: entering ``torch.cuda.graph`` empties
+# the caching allocator of every device, which PyTorch refuses while another
+# thread is capturing.
+_CAPTURE_LOCK = threading.Lock()
+
+
+@contextlib.contextmanager
+def graph_capture(torch, graph, device):
+    """Record ``graph`` on ``device`` inside the ``with`` block.
+
+    Each capture gets its own side stream on ``device``. ``torch.cuda.graph``
+    would otherwise reuse one process-wide capture stream, created on whichever
+    device captured first, so a later capture on another device would record an
+    empty graph. Captures from several threads (one per device, as in a
+    scenario campaign) are serialised, and where PyTorch supports it capture
+    errors are checked per thread, so the other threads keep running their
+    work while one of them captures.
+    """
+    kwargs = {"stream": torch.cuda.Stream(device=device)}
+    if "capture_error_mode" in inspect.signature(torch.cuda.graph.__init__).parameters:
+        kwargs["capture_error_mode"] = "thread_local"
+    with _CAPTURE_LOCK, torch.cuda.graph(graph, **kwargs):
+        yield
 
 
 class CapturedStep:

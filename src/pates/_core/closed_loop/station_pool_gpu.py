@@ -21,7 +21,7 @@ import contextlib
 
 import numpy as np
 
-from .cuda_step import CapturedStep
+from .cuda_step import CapturedStep, graph_capture
 from .station_service import ServiceSchedule
 
 EPS = 1e-12
@@ -495,7 +495,7 @@ class PoolStationGPU:
                                 device=self.device)
         t_host, expect = self.t, self._expect
         graph = torch.cuda.CUDAGraph()
-        with torch.cuda.graph(graph):
+        with graph_capture(torch, graph, self.device):
             passed = self._admit_head(None, static_in)
         self.t, self._expect = t_host, expect
         return CapturedStep(self, graph, static_in, None, passed, None,
@@ -505,7 +505,7 @@ class PoolStationGPU:
         torch = self.torch
         self._capture_guard()
         graph = torch.cuda.CUDAGraph()
-        with torch.cuda.graph(graph):
+        with graph_capture(torch, graph, self.device):
             self._admit_tail(None)
         return CapturedStep(self, graph, None, None, None, None, ticks=False)
 
@@ -515,7 +515,7 @@ class PoolStationGPU:
         static_room = (torch.zeros(self.K, dtype=self.fdt, device=self.device)
                        if with_room else None)
         graph = torch.cuda.CUDAGraph()
-        with torch.cuda.graph(graph):
+        with graph_capture(torch, graph, self.device):
             entered = self.release(static_room)
         return CapturedStep(self, graph, None, static_room, None, entered,
                             ticks=False)

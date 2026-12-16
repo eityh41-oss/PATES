@@ -21,6 +21,7 @@ import contextlib
 
 import numpy as np
 
+from .closed_loop.cuda_step import graph_capture
 from .state_projection import make_torch_projector
 
 
@@ -995,7 +996,7 @@ class SparseGPUExecutor:
             torch.cuda.current_stream().wait_stream(side)
             self._prepare_graph_inputs(self.t, force=True)
             self.graph = torch.cuda.CUDAGraph()
-            with self._pates_recording_clock(), torch.cuda.graph(self.graph):
+            with self._pates_recording_clock(), graph_capture(torch, self.graph, self.device):
                 self._step_impl(graph_mode=True)
         # Recording does not execute, so the station's epoch is NOT closed here:
         # the first replay runs it, and `replay()` closes it. Calling

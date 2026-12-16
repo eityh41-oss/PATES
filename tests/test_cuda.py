@@ -82,11 +82,29 @@ def test_patesenv_mixed_backend_matches_cpu():
 @pytest.mark.skipif(torch.cuda.device_count() < 2, reason="needs two CUDA devices")
 @pytest.mark.parametrize("backend", GPU)
 def test_second_device(tmp_path, backend):
+    # cuda:1 runs after a capture on cuda:0 in the same process; each capture must
+    # record on its own device, or the cuda:1 graph would be empty.
     a, az = _run(tmp_path, backend, device="cuda:0", steps=120)
     b, bz = _run(tmp_path, backend, device="cuda:1", steps=120)
     assert np.array_equal(az["load_kw"], bz["load_kw"])
     assert a["station"] == b["station"]
     assert b["device"] == "cuda:1"
+
+
+@pytest.mark.skipif(torch.cuda.device_count() < 2, reason="needs two CUDA devices")
+def test_concurrent_graph_runs_on_two_devices(tmp_path):
+    # As in a scenario campaign: one thread per device, captures may overlap.
+    from concurrent.futures import ThreadPoolExecutor
+
+    ref, ref_z = _run(tmp_path / "ref", "cuda-graph", device="cuda:0", steps=120)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        jobs = [pool.submit(_run, tmp_path / f"t{i}", "cuda-graph", device=f"cuda:{i}",
+                            steps=120) for i in (0, 1)]
+        results = [job.result() for job in jobs]
+    for summary, z in results:
+        np.testing.assert_allclose(z["load_kw"], ref_z["load_kw"], rtol=1e-9, atol=1e-9)
+        assert summary["station"]["total_in"] == pytest.approx(ref["station"]["total_in"],
+                                                               rel=1e-12)
 
 
 def test_bad_device_is_reported(tmp_path):
