@@ -419,6 +419,15 @@ The three methods share demand and routes. They differ in how they represent whe
 
 The scripts that run the two reference methods, the Nanjing networks and the scenario inputs are not part of this repository, and running PATES requires neither SUMO nor any optimisation solver.
 
+## Supplementary material
+
+[`docs/PATES_supplementary.pdf`](docs/PATES_supplementary.pdf) is the
+supplementary material of the accompanying paper. It reports the path-SOC state
+ablations, alternative charging rules, undervoltage detection on synthetic
+feeders, SOC-grid and station-admission tests, and computational cost. The
+ablation switches and feeder-evaluation scripts used there are not part of
+release 1.0.0.
+
 ## Development
 
 From the repository root:
