@@ -241,7 +241,8 @@ The station file has a strict, versioned schema:
 }
 ```
 
-- Unknown keys are rejected at every level. `station_index` values must be
+- Unknown keys are rejected at every level; `service.diversion_rule` is the
+  only optional service key. `station_index` values must be
   `0..S-1`. `station_id` is optional (default: the index as a string) and is
   written to `summary.json` and `per_station.npz` as `station_ids`.
 - Plug counts may be fractional (for example after `plug_scale`); they are
@@ -251,7 +252,8 @@ The station file has a strict, versioned schema:
   the path and must not be the path's last link. After service the charged
   mass enters the path's successor link. Through traffic is placed first;
   charged mass receives only the remaining downstream supply.
-- A cohort diverts when its SOC bin centre is strictly below `trigger_soc`.
+- A cohort diverts when its SOC bin centre is strictly below `trigger_soc`
+  (the default `diversion_rule`; see [Model switches](#model-switches)).
   Arrival and target SOC map to the bin that contains them,
   `clip(floor(soc * B + 1e-9), 0, B - 1)`, and charged vehicles are released at
   that bin's centre. For example, `target_soc: 0.8` is released at 0.8125 with
@@ -261,6 +263,100 @@ The station file has a strict, versioned schema:
 The waiting state is a fixed `[station path, SOC bin]` fluid pool. When plugs
 are scarce, service is allocated in proportion to waiting mass. No
 vehicle-level queue is stored.
+
+## Model switches
+
+The model has a few optional settings beyond the default configuration. The
+defaults reproduce the model described above exactly, so existing inputs give
+the same results bit for bit. Each setting is a key in the road or station file,
+and `pates-run` has an option for each one. These options write the key into
+the resolved configs of the output bundle (`config_resolved.json`,
+`station_config_resolved.json`), so a run's settings stay with its results.
+`pates-run` options take precedence over values in the files.
+
+| Setting | Where | Values (default first) | `pates-run` option |
+|---|---|---|---|
+| State projection | road: `numerics.state_projection` (global or per scenario) | `none`, `independent`, `mean` | `--state-projection` |
+| Energy speed | road: scenario `energy_speed_mode`, `energy_speed_ref_kmh` | `dynamic`, `fixed`; reference speed default 40 km/h | `--energy-speed-mode`, `--energy-speed-ref-kmh` |
+| Diversion rule | station: `service.diversion_rule` | `below_trigger`, `all_below_target` | `--diversion-rule` |
+| Charge to full | station: `service.target_soc: 1.0` | any target in `(trigger_soc, 1]` | `--charge-to-full` |
+| Per-vehicle SOC | road: scenario `per_path_soc_distribution` | `vehicle_soc_file` and `vehicle_path_file` | none (input files) |
+
+All backends (`cpu`, `cuda`, `cuda-graph`) support every setting.
+
+**State projection.** At the end of every step, after diversion, re-entry,
+origin injection and the non-negativity clamp, the on-road
+`[(link, path), SOC bin]` state is replaced by a coarser one:
+
+- `independent` keeps every row's vehicle count and every link's SOC
+  distribution, and gives each path on a link that link's SOC distribution.
+  The link SOC distributions, and so the battery energy on each link, are
+  conserved. What is lost is which path carries which SOC.
+- `mean` keeps every row's vehicle count and mean SOC only. Each row's vehicles
+  go to the two SOC bins whose centres enclose its mean, split so that the
+  mean is kept. Row mass and battery energy are conserved. What is lost is the
+  spread of SOC within a path.
+
+Both projections are idempotent. Origin queues and station pools are not
+projected. They are approximations for diagnostic comparisons: they show how
+much the joint path-SOC state matters for the station load in a given case.
+They are not recommended for production use.
+
+**Energy speed.** `dynamic` evaluates the energy-consumption rate at each
+link's current fundamental-diagram speed. `fixed` evaluates it at
+`energy_speed_ref_kmh` on every link and at every step, as in models that do
+not couple consumption to congestion. Traffic flow is identical in both modes;
+only the SOC drift changes. Use `fixed` for comparisons with such models.
+
+**Diversion rule.** With `below_trigger`, a cohort on a station path diverts
+when its SOC bin centre is below `trigger_soc`. With `all_below_target`, every
+cohort on a station path that needs energy diverts, that is, every cohort whose
+bin centre is below the release-bin centre, whatever `trigger_soc` is. Cohorts at
+or above the release bin are not diverted under either rule, because diverting
+them would occupy a plug for the one-epoch minimum and return them at a lower
+SOC. `all_below_target` represents a policy in which every vehicle
+routed past a station charges there. It is for comparison with models that make
+this assumption.
+
+**Charge to full.** `target_soc: 1.0` releases charged vehicles at the centre
+of the highest SOC bin, `1 - 1/(2B)`; `--charge-to-full` sets this value in the
+station config used for the run. It is an ordinary target SOC, not a separate
+mode.
+
+**Per-vehicle SOC.** Instead of the per-path distribution parameters in
+`file`, `per_path_soc_distribution` can derive each path's arrival SOC
+distribution from individual vehicles:
+
+```yaml
+per_path_soc_distribution:
+  enabled: true
+  vehicle_soc_file: vehicle_soc.csv.gz   # vehicle_id, initial_soc
+  vehicle_path_file: vehicle_paths.csv   # vehicle_id, path_id
+  path_id_prefix: ""                     # path id = prefix + path_id column
+```
+
+Each vehicle counts once, in the SOC bin whose centre is nearest its SOC; each
+path's counts are normalised. Paths without vehicles keep their arrival SOC bin
+(from `arrival_soc` or `per_path_arrival_soc`), and vehicles on paths outside the
+scenario are skipped. Column names can
+be changed with `vehicle_id_column`, `soc_column` and `path_id_column`, and
+files ending in `.gz` are decompressed. Give either `file` or both vehicle
+files. When every vehicle on a path has the same SOC, the result equals the
+`per_path_arrival_soc` input for that SOC. The vehicle counts set only the SOC
+shape of each path; the flow on each path still comes from the scenario's
+arrivals.
+
+Example:
+
+```bash
+pates-run --config road.yaml --stations stations.json --out outputs/compare \
+  --energy-speed-mode fixed --diversion-rule all_below_target --charge-to-full
+```
+
+Invalid values and contradictory combinations are rejected before a run starts.
+Examples are an unknown projection or rule, `--energy-speed-ref-kmh` without the
+fixed mode, both `file` and vehicle files in one block, and a `discrete_pmf` with
+vehicle files.
 
 ## Output bundle
 
@@ -425,8 +521,9 @@ The scripts that run the two reference methods, the Nanjing networks and the sce
 supplementary material of the accompanying paper. It reports the path-SOC state
 ablations, alternative charging rules, undervoltage detection on synthetic
 feeders, SOC-grid and station-admission tests, and computational cost. The
-ablation switches and feeder-evaluation scripts used there are not part of
-release 1.0.0.
+state projections and the alternative charging and energy settings used there
+are included in this release (see [Model switches](#model-switches)). The
+feeder-evaluation scripts are not included.
 
 ## Development
 

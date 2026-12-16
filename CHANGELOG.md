@@ -17,6 +17,15 @@ Initial public release.
   arrival and queue curves; `record_stations=False` skips the curves.
 - Optional per-link time series (`per_link.npz`: vehicles, speed, outflow)
   via `record_links=True`.
+- Optional model switches, all off by default and supported on every
+  backend: on-road state projections for diagnostic comparisons
+  (`numerics.state_projection`: `independent`, `mean`), a fixed reference
+  speed for the energy model (`energy_speed_mode: fixed`), a station diversion
+  rule that charges every vehicle below the target SOC
+  (`service.diversion_rule: all_below_target`), and per-path arrival SOC
+  distributions built from per-vehicle SOC files. Each has a `pates-run`
+  option (`--state-projection`, `--energy-speed-mode`,
+  `--energy-speed-ref-kmh`, `--diversion-rule`, `--charge-to-full`).
 - `pates.reporting`: window averages, nodal load and reactive power.
 - `pates-run` command line (also `python -m pates`) and the `PATESEnv` and
   `run_pates` Python API, with packaged example inputs.
@@ -25,4 +34,4 @@ Initial public release.
 - `scripts/run_pates_campaign.py` for running independent scenarios across
   devices.
 - Tests for the station service, the closed loop, input validation, GPU
-  backends and stored regression cases.
+  backends, the model switches and stored regression cases.
