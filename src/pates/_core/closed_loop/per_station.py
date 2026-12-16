@@ -5,7 +5,8 @@ of ``load_kw``, ``arrivals_veh`` and ``queue_veh`` belongs to road step ``n``,
 i.e. the interval ``[n * epoch_s, (n + 1) * epoch_s)``.
 
 * ``arrivals_veh[:, n]`` is the vehicle mass that left the charging link during
-  step ``n`` below the trigger SOC and entered the station.
+  step ``n`` that the diversion rule selected (by default: below the trigger
+  SOC) and entered the station.
 * Those vehicles are admitted in the same step when plugs are free, so
   ``load_kw[:, n]`` already includes their charging power. A vehicle that
   needs ``d`` epochs of service draws power in columns ``n .. n + d - 1`` and is

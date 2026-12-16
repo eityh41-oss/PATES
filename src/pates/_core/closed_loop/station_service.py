@@ -4,23 +4,37 @@ from __future__ import annotations
 
 import numpy as np
 
+#: Accepted values of the station config's ``service.diversion_rule``.
+DIVERSION_RULES = ("below_trigger", "all_below_target")
+
 
 class ServiceSchedule:
     """Per-SOC-bin service: how long a charge takes and what power it draws.
 
-    * Mass in a bin whose centre is below ``trigger_soc`` diverts to the station.
+    * Which arriving bins divert to the station is set by ``diversion_rule``:
+      ``"below_trigger"`` (default) diverts the bins whose centre is below
+      ``trigger_soc``; ``"all_below_target"`` diverts every bin that needs
+      energy, i.e. every bin whose centre is below the release-bin centre,
+      whatever ``trigger_soc`` is. Bins at or above the release bin are not
+      diverted under either rule: they would occupy a plug for the one-epoch
+      minimum and leave at a lower SOC than they arrived with.
     * It is charged to the centre of the release bin (the bin containing
       ``target_soc``), so the energy ledger stays exact on the SOC grid.
     * Service is ``nfull`` epochs at full plug power plus, if needed, one epoch
       drawing the remainder; the plug is occupied for the same duration, with a
       minimum of one epoch.
 
-    Raises ``ValueError`` if ``trigger_soc`` is not in ``(0, target_soc]`` or if
-    the release-bin centre is below ``trigger_soc``.
+    Raises ``ValueError`` if ``trigger_soc`` is not in ``(0, target_soc]``, if
+    the release-bin centre is below ``trigger_soc`` or if ``diversion_rule`` is
+    unknown.
     """
 
     def __init__(self, *, soc_bins, trigger_soc, target_soc, battery_kwh,
-                 plug_power_kw, efficiency, dt_s, soc_centers=None):
+                 plug_power_kw, efficiency, dt_s, soc_centers=None,
+                 diversion_rule="below_trigger"):
+        if diversion_rule not in DIVERSION_RULES:
+            raise ValueError(f"diversion_rule must be one of {list(DIVERSION_RULES)}, "
+                             f"got {diversion_rule!r}")
         if not 0.0 < trigger_soc <= target_soc:
             raise ValueError(
                 f"require 0 < trigger_soc <= target_soc, got {trigger_soc} "
@@ -55,7 +69,11 @@ class ServiceSchedule:
         self.rem_by_bin[self.rem_by_bin <= 1e-9 * self.batt_step] = 0.0
         self.duration_by_bin = np.maximum(
             1, self.nfull_by_bin + (self.rem_by_bin > 0.0)).astype(np.int64)
-        self.diverts_bin = self.centers < trigger_soc
+        if diversion_rule == "below_trigger":
+            self.diverts_bin = self.centers < trigger_soc
+        else:
+            self.diverts_bin = self.need_by_bin > 0.0
+        self.diversion_rule = diversion_rule
 
     def out_bin(self, deliver_energy):
         """Bin each SOC bin is released into: the release bin when energy is

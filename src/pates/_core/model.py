@@ -25,6 +25,7 @@ from pates._core import config as _config
 from pates._core.closed_loop import link_series
 from pates._core.closed_loop.per_station import summarise
 from pates._core.closed_loop.road_env import ClosedLoopPATESEnv
+from pates._core.closed_loop.station_service import DIVERSION_RULES
 from pates._core.gpu_engine import SparseGPUExecutor
 from pates._core.state_env import TrafficEnergyStateEnv
 
@@ -226,7 +227,7 @@ _V2_KEYS = {
     "top level": ({"schema", "stations", "paths", "service"}, {"schema", "stations", "paths", "service"}),
     "station": ({"station_index", "plugs", "station_id"}, {"station_index", "plugs"}),
     "path": ({"path_id", "charge_link_id", "station_index"}, {"path_id", "charge_link_id", "station_index"}),
-    "service": (set(_SERVICE_KEYS), set(_SERVICE_KEYS)),
+    "service": ({*_SERVICE_KEYS, "diversion_rule"}, set(_SERVICE_KEYS)),
 }
 _V1_PATH_KEYS = ("qbm_path_id", "charge_link_id", "station_index")
 
@@ -329,7 +330,17 @@ def _parse_station_config(cfg: Mapping[str, Any]) -> tuple[list[dict], list[dict
         raise ValueError("battery_kwh and plug_power_kw must be positive")
     if not 0 < service["efficiency"] <= 1:
         raise ValueError("efficiency must lie in (0, 1]")
+    _diversion_rule(cfg)
     return stations, paths, service
+
+
+def _diversion_rule(cfg: Mapping[str, Any]) -> str:
+    """The optional ``service.diversion_rule`` of a station config (default ``below_trigger``)."""
+    rule = (cfg.get("service") or {}).get("diversion_rule", "below_trigger")
+    if not isinstance(rule, str) or rule not in DIVERSION_RULES:
+        raise ValueError(f"station config service.diversion_rule must be one of "
+                         f"{list(DIVERSION_RULES)}, got {rule!r}")
+    return rule
 
 
 def station_inputs(
@@ -358,15 +369,17 @@ def station_inputs(
         Integer-valued float array ``[S]`` of plugs per station.
     service:
         ``trigger_soc``, ``target_soc``, ``battery_kwh``, ``plug_power_kw`` and
-        ``efficiency`` as floats.
+        ``efficiency`` as floats. The optional ``service.diversion_rule`` is
+        validated but not part of this mapping.
 
     Raises
     ------
     ValueError
         If the schema is unknown, a required key is missing, a v2 config has an
         unknown key, station indices are not a dense ``0..S-1`` range, a path
-        references a missing station, a station keeps no plug after rounding, or
-        a service value is out of range or not finite.
+        references a missing station, a station keeps no plug after rounding, a
+        service value is out of range or not finite, or ``diversion_rule`` is
+        unknown.
     """
     stations, paths, service = _parse_station_config(_read_json(station_config))
     plugs = _integerise_plugs(
@@ -403,7 +416,8 @@ class PATESEnv(ClosedLoopPATESEnv):
     The road state is the sparse path-link-SOC array ``x[link, path, soc_bin]``
     (vehicles). After :meth:`arm_stations` and :meth:`reset`, every
     :meth:`step` moves vehicles that leave a station path's charging link below
-    the trigger SOC into that station's waiting pool, serves the pool in
+    the trigger SOC (or, with ``service.diversion_rule: all_below_target``,
+    below the target SOC) into that station's waiting pool, serves the pool in
     proportion to waiting mass with the free plugs, and returns charged vehicles
     to the successor link as far as its receiving supply allows.
 
@@ -529,7 +543,8 @@ class PATESEnv(ClosedLoopPATESEnv):
         """
         if backend not in BACKENDS:
             raise ValueError(f"backend must be one of {BACKENDS}, got {backend!r}")
-        paths, plugs, service = station_inputs(station_config, plug_scale=plug_scale)
+        station_cfg = _read_json(station_config)
+        paths, plugs, service = station_inputs(station_cfg, plug_scale=plug_scale)
         engine = {
             "cpu": "fluid_pool",
             "cuda": "fluid_pool_torch",
@@ -550,10 +565,11 @@ class PATESEnv(ClosedLoopPATESEnv):
             station_engine=engine,
             station_device=station_device,
             station_record_epochs=int(record_epochs),
+            diversion_rule=_diversion_rule(station_cfg),
             **service,
         )
         self.pates_backend = backend
-        self.pates_station_config = _read_json(station_config)
+        self.pates_station_config = station_cfg
         return self
 
     @property

@@ -33,7 +33,8 @@ class PoolStationGPU:
     def __init__(self, *, station_of_path, plugs, soc_bins, trigger_soc,
                  target_soc, battery_kwh, plug_power_kw, efficiency, dt_s,
                  deliver_energy=True, soc_centers=None, device="cpu",
-                 dtype="float64", graph_safe=False, record_epochs=0):
+                 dtype="float64", graph_safe=False, record_epochs=0,
+                 diversion_rule="below_trigger"):
         import torch
 
         self.torch = torch
@@ -42,7 +43,8 @@ class PoolStationGPU:
         sched = ServiceSchedule(
             soc_bins=soc_bins, trigger_soc=trigger_soc, target_soc=target_soc,
             battery_kwh=battery_kwh, plug_power_kw=plug_power_kw,
-            efficiency=efficiency, dt_s=dt_s, soc_centers=soc_centers)
+            efficiency=efficiency, dt_s=dt_s, soc_centers=soc_centers,
+            diversion_rule=diversion_rule)
         self.sched = sched
 
         self.device = torch.device(device)

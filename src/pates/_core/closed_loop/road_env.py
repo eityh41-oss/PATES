@@ -5,8 +5,8 @@ with three insertions, because the station acts inside the step: between the
 split of each row's outflow and the deposit of that outflow downstream.
 
 1. Depleted mass is also recorded per path.
-2. Outflow of a station path's charging link that is below the trigger SOC
-   leaves the road and enters the station.
+2. Outflow of a station path's charging link that the diversion rule selects
+   (by default: below the trigger SOC) leaves the road and enters the station.
 3. Charged vehicles rejoin the successor link after the routed traffic, limited
    by the link's remaining receiving supply; the rest waits in the station's
    exit buffer.
@@ -37,9 +37,13 @@ class ClosedLoopPATESEnv(TrafficEnergyStateEnv):
     def arm_pates(self, station_paths, *, plugs, trigger_soc, target_soc,
                battery_kwh, plug_power_kw, efficiency, deliver_energy=True,
                enabled=True, station_engine="fluid_pool", station_device="cpu",
-               station_capture_warmup=64, station_record_epochs=0):
+               station_capture_warmup=64, station_record_epochs=0,
+               diversion_rule="below_trigger"):
         """`station_paths` is a list of dicts with ``path_id``, ``charge_link_id``
         and ``station_index``.
+
+        `diversion_rule` selects which arriving SOC bins leave the road for the
+        station (see ``station_service.ServiceSchedule``).
 
         `station_engine` picks which implementation runs the station. An
         unrecognised name is an error rather than a fall back to the CPU engine,
@@ -96,7 +100,8 @@ class ClosedLoopPATESEnv(TrafficEnergyStateEnv):
             trigger_soc=trigger_soc, target_soc=target_soc,
             battery_kwh=battery_kwh, plug_power_kw=plug_power_kw,
             efficiency=efficiency, dt_s=self.dt_h * 3600.0,
-            deliver_energy=deliver_energy, soc_centers=self.soc_centers)
+            deliver_energy=deliver_energy, soc_centers=self.soc_centers,
+            diversion_rule=diversion_rule)
         self.pates_station_engine = station_engine
         if station_engine in ("fluid_pool_torch", "fluid_pool_graph"):
             self.pates_loop_kw.update(device=station_device,
@@ -236,7 +241,7 @@ class ClosedLoopPATESEnv(TrafficEnergyStateEnv):
         em = net.exit_row
 
         # --- insertion 2: station arrivals leave the road here ----------------
-        #     Mass below the trigger SOC enters the station; the rest is routed.
+        #     Mass the diversion rule selects enters the station; the rest is routed.
         loop_on = self.pates_armed and self.pates_on
         if loop_on:
             share[self.pates_rows] = self.loop.admit(self.t, share[self.pates_rows])
