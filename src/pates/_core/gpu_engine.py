@@ -10,13 +10,18 @@ agrees with the CPU sparse engine to about 1e-9 relative or better.
 Supported: static or time-varying arrivals, an optional exit-capacity incident
 (eager stepping only; CUDA-graph capture refuses it), per-path initial SOC
 distributions, and the ``polynomial`` energy model with dynamic or fixed speed.
-Anything else is refused at construction with ``ValueError``. The closed-loop
+The optional on-road state projection (``numerics.state_projection``, see
+``state_projection.py``) runs at the end of each step, eagerly and inside a
+captured graph. Anything else is refused at construction with ``ValueError``.
+The closed-loop
 station is attached with :meth:`SparseGPUExecutor.attach_pates` (one scenario).
 Torch is imported lazily; importing this module does not require it.
 """
 import contextlib
 
 import numpy as np
+
+from .state_projection import make_torch_projector
 
 
 def _active_sink_indices(sink_links, rows_by_sink):
@@ -104,6 +109,14 @@ class SparseGPUExecutor:
         self.t = 0
         self._built = False
         self.graph = None
+        # One projection for the whole [S, M, B] batch; built in reset().
+        projections = sorted({sc.state_projection for sc in self.scenarios})
+        if len(projections) > 1:
+            raise ValueError(
+                f"scenarios disagree on numerics.state_projection {projections}; one "
+                "batch applies one projection, so run them in separate batches")
+        self.state_projection = projections[0] if projections else "none"
+        self._state_projector = None
 
     def enable_link_observer(self, num_steps, bin_steps):
         """Accumulate per-link road series into fixed device bins (observation only).
@@ -619,6 +632,9 @@ class SparseGPUExecutor:
         if not self._built:
             self._build_static()
         self._clone_from_envs()
+        self._state_projector = make_torch_projector(
+            self.state_projection, self._torch, row_link=self.row_link, n_links=self.L,
+            soc_centers=self.soc_centers, de=self.de)
         self._check_cfl()
         self.t = 0
         self.graph = None
@@ -855,6 +871,9 @@ class SparseGPUExecutor:
 
         clipped_step = -torch.clamp(x1r, max=0.0).sum(dim=(1, 2))
         x1r = torch.clamp(x1r, min=0.0)
+        if self._state_projector is not None:
+            # After every other update of the step, as on the NumPy side.
+            x1r = self._state_projector(x1r)
         if graph_mode:
             # CUDA graph replay keeps the addresses captured here. Rebinding any of these
             # attributes would make later replays read or update a stale tensor.

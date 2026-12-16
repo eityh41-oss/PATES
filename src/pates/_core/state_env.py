@@ -9,6 +9,7 @@ The class is a plain object with ``__init__(config, scenario)``, ``reset``,
 ``step`` and ``run``. The closed loop with stations is
 ``closed_loop.road_env.ClosedLoopPATESEnv``.
 """
+import gzip
 import math
 import os
 import warnings
@@ -18,6 +19,25 @@ import numpy as np
 
 from pates._core.energy import EnergyModel
 from pates._core.network import Network
+from pates._core.state_projection import check_state_projection, make_numpy_projector
+
+
+def _input_path(fpath):
+    """Resolve an input file name: absolute as given, otherwise relative to this
+    module's directory if such a file exists, else relative to the working directory."""
+    fpath = str(fpath)
+    if not os.path.isabs(fpath):
+        cand = os.path.join(os.path.dirname(os.path.abspath(__file__)), fpath)
+        if os.path.exists(cand):
+            fpath = cand
+    return fpath
+
+
+def _open_text(fpath):
+    """Open a UTF-8 text file, transparently decompressing a ``.gz`` name."""
+    if fpath.endswith(".gz"):
+        return gzip.open(fpath, "rt", encoding="utf-8", newline="")
+    return open(fpath, encoding="utf-8", newline="")
 
 
 class TrafficEnergyStateEnv:
@@ -36,6 +56,10 @@ class TrafficEnergyStateEnv:
         _dtf = sc_num.get("dt_floor_min", num.get("dt_floor_min", None))
         self.dt_floor_min = None if _dtf is None else float(_dtf)
         self.B = int(sc_num.get("num_soc_bins", num["num_soc_bins"]))
+        # Optional diagnostic projection of the on-road state (state_projection.py);
+        # the default "none" leaves the model unchanged.
+        self.state_projection = check_state_projection(
+            sc_num.get("state_projection", num.get("state_projection", "none")))
         self.de = 1.0 / self.B
         self.energy = EnergyModel.from_config(config)
         self.net = Network.from_config(self.scenario, config["fd_default"], self.B)
@@ -59,6 +83,9 @@ class TrafficEnergyStateEnv:
 
         # SOC bin centres (index 0 lowest). Vehicles enter at `arrival_soc` (default full).
         self.soc_centers = (np.arange(self.B) + 0.5) * self.de
+        self._state_projector = make_numpy_projector(
+            self.state_projection, row_link=self.net.active_i, n_links=self.net.L,
+            soc_centers=self.soc_centers, de=self.de)
         self._low_mask = self.soc_centers < self.low_soc_threshold
         self.arrival_soc = float(self.scenario.get("arrival_soc", 1.0))
         # The bin that contains arrival_soc (bins are [b/B, (b+1)/B)).
@@ -111,11 +138,7 @@ class TrafficEnergyStateEnv:
         self._tv_mode = mode
 
         import csv as _csv
-        fpath = tv["file"]
-        if not os.path.isabs(fpath):
-            cand = os.path.join(os.path.dirname(os.path.abspath(__file__)), fpath)
-            if os.path.exists(cand):
-                fpath = cand
+        fpath = _input_path(tv["file"])
         rows = []
         time_set = set()
         with open(fpath, encoding="utf-8") as f:
@@ -197,11 +220,7 @@ class TrafficEnergyStateEnv:
         pid_col = str(pp.get("path_id_column", "path_id"))
         pid_prefix = str(pp.get("path_id_prefix", "p"))
         soc_col = str(pp.get("soc_column", "arrival_soc"))
-        fpath = pp["file"]
-        if not os.path.isabs(fpath):
-            cand = os.path.join(os.path.dirname(os.path.abspath(__file__)), fpath)
-            if os.path.exists(cand):
-                fpath = cand
+        fpath = _input_path(pp["file"])
         import csv as _csv
         n_matched = 0
         with open(fpath, encoding="utf-8") as f:
@@ -275,11 +294,21 @@ class TrafficEnergyStateEnv:
         enabled, a CSV maps path ids (`<prefix><id>`) to (mean,std,lower,upper); each
         matched path gets the discretised truncated-normal pmf. Paths absent from the CSV
         fall back to a one-hot at their
-        arrival_bin_p, so they inject exactly as before.
+        arrival_bin_p, so they inject exactly as before. Instead of `file`, the block may
+        give per-vehicle SOC files (see `_per_path_soc_from_vehicles`).
         """
         self.per_path_soc_dist_enabled = bool(pd_block.get("enabled", False))
         self.arrival_dist_p = None
         if not self.per_path_soc_dist_enabled:
+            return
+        by_vehicle = [k for k in ("vehicle_soc_file", "vehicle_path_file") if k in pd_block]
+        if ("file" in pd_block) == bool(by_vehicle) or len(by_vehicle) == 1:
+            raise ValueError(
+                "per_path_soc_distribution needs either 'file' (per-path distribution "
+                "parameters) or both 'vehicle_soc_file' and 'vehicle_path_file' (per-vehicle "
+                "SOC), not both and not neither")
+        if by_vehicle:
+            self._per_path_soc_from_vehicles(pd_block)
             return
         pid_col = str(pd_block.get("path_id_column", "path_id"))
         pid_prefix = str(pd_block.get("path_id_prefix", "p"))
@@ -287,11 +316,7 @@ class TrafficEnergyStateEnv:
         std_col = str(pd_block.get("std_column", "std_soc"))
         lo_col = str(pd_block.get("lower_column", "lower_soc"))
         hi_col = str(pd_block.get("upper_column", "upper_soc"))
-        fpath = pd_block["file"]
-        if not os.path.isabs(fpath):
-            cand = os.path.join(os.path.dirname(os.path.abspath(__file__)), fpath)
-            if os.path.exists(cand):
-                fpath = cand
+        fpath = _input_path(pd_block["file"])
         # Optional EXPLICIT discrete distribution (default None -> continuous truncated normal,
         # unchanged). When given, every matched path gets this same discrete pmf
         # (e.g. {0.25:0.2, 0.35:0.6, 0.45:0.2}); the CSV's mean/std/lower/upper
@@ -325,6 +350,71 @@ class TrafficEnergyStateEnv:
             raise ValueError(f"per_path_soc_distribution file {fpath} matched no scenario paths")
         self.arrival_dist_p = dist
         self._per_path_soc_dist_n_matched = n_matched
+
+    def _per_path_soc_from_vehicles(self, pd_block):
+        """Per-path SOC pmf aggregated from the initial SOC of individual vehicles.
+
+        ``vehicle_soc_file`` (CSV, optionally ``.gz``) gives each vehicle's SOC in
+        columns ``vehicle_id_column`` (default ``vehicle_id``) and ``soc_column``
+        (default ``initial_soc``); ``vehicle_path_file`` gives its path in columns
+        ``vehicle_id_column`` and ``path_id_column`` (default ``path_id``), with the
+        path id ``<path_id_prefix><id>`` (default prefix ``p``) as for the other
+        per-path inputs. Each vehicle counts once in the bin whose centre is
+        nearest its SOC (the rounding of ``per_path_arrival_soc``), and each path's
+        counts are normalised to a pmf. Paths without vehicles keep the one-hot at
+        their ``arrival_bin_p``; vehicles on paths outside the scenario are skipped.
+        When all vehicles of a path share one SOC bin the pmf is that one-hot, so
+        the injection equals the single-bin input for the same SOC.
+        """
+        if pd_block.get("discrete_pmf"):
+            raise ValueError("per_path_soc_distribution.discrete_pmf cannot be combined "
+                             "with vehicle_soc_file / vehicle_path_file")
+        import csv as _csv
+        vid_col = str(pd_block.get("vehicle_id_column", "vehicle_id"))
+        soc_col = str(pd_block.get("soc_column", "initial_soc"))
+        pid_col = str(pd_block.get("path_id_column", "path_id"))
+        pid_prefix = str(pd_block.get("path_id_prefix", "p"))
+        soc_path = _input_path(pd_block["vehicle_soc_file"])
+        veh_path = _input_path(pd_block["vehicle_path_file"])
+        soc_of = {}
+        with _open_text(soc_path) as f:
+            for r in _csv.DictReader(f):
+                vid = r[vid_col]
+                if vid in soc_of:
+                    raise ValueError(f"vehicle {vid!r} appears twice in {soc_path}")
+                soc = float(r[soc_col])
+                if not math.isfinite(soc):
+                    raise ValueError(f"vehicle {vid!r} in {soc_path} has SOC {soc!r}")
+                soc_of[vid] = soc
+        B = self.B
+        counts = np.zeros((self.net.P, B), dtype=float)
+        seen = set()
+        n_vehicles = 0
+        with _open_text(veh_path) as f:
+            for r in _csv.DictReader(f):
+                vid = r[vid_col]
+                if vid in seen:
+                    raise ValueError(f"vehicle {vid!r} appears twice in {veh_path}")
+                seen.add(vid)
+                pj = self.net.path_index.get(f"{pid_prefix}{r[pid_col]}")
+                if pj is None:
+                    continue                       # path not active in this scenario
+                if vid not in soc_of:
+                    raise ValueError(f"vehicle {vid!r} of {veh_path} has no SOC in {soc_path}")
+                b = int(np.clip(round(soc_of[vid] * B - 0.5), 0, B - 1))
+                counts[pj, b] += 1.0
+                n_vehicles += 1
+        if n_vehicles == 0:
+            raise ValueError(f"per_path_soc_distribution vehicle file {veh_path} matched no "
+                             "scenario paths")
+        dist = np.zeros((self.net.P, B), dtype=float)
+        dist[np.arange(self.net.P), self.arrival_bin_p] = 1.0
+        total = counts.sum(axis=1)
+        has = total > 0.0
+        dist[has] = counts[has] / total[has, None]
+        self.arrival_dist_p = dist
+        self.arrival_soc_dist_params = {}
+        self._per_path_soc_dist_n_matched = int(has.sum())
 
     # -- CFL (spatial part) ----------------------------------------------------
 
@@ -640,8 +730,17 @@ class TrafficEnergyStateEnv:
 
     # -- step / driver --------------------------------------------------------
     def step(self):
-        """Advance one time step and return the step's observables."""
-        return self._step_sparse()
+        """Advance one time step and return the step's observables.
+
+        With ``numerics.state_projection`` other than ``"none"``, the on-road
+        rows are projected after every other update of the step; the returned
+        observables are those of the step itself.
+        """
+        obs = self._step_sparse()
+        if self._state_projector is not None:
+            ai, ap = self.net.active_i, self.net.active_p
+            self.x[ai, ap, :] = self._state_projector(self.x[ai, ap, :])
+        return obs
 
     def run(self, num_steps=None):
         n = self.horizon_steps if num_steps is None else int(num_steps)
