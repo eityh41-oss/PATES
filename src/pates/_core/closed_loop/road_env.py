@@ -207,6 +207,9 @@ class ClosedLoopPATESEnv(TrafficEnergyStateEnv):
         X = net.seg_sum_L(rowmass)
         k, demand, supply, speed = self._fd_from_X(X)
         xi = self._xi_eval(speed)
+        moving = self._moving_share(speed, X, rowmass)
+        if moving is not None:                      # turn delays: time, not distance
+            xi = xi * moving
 
         out_r, in_r = self._transfer_flows_sparse_vec(xr, demand, supply, X, rowmass)
         exit_r = self._sink_exit_sparse(xr, demand, rowmass)
@@ -287,7 +290,8 @@ class ClosedLoopPATESEnv(TrafficEnergyStateEnv):
         below_full = net.seg_sum_L(x1r[:, :-1].sum(axis=1))
         self.last_grid_load = float((self.charge_rate * below_full).sum())
         if self._link_recorder is not None:
-            self._link_recorder.add(self.t, net.seg_sum_L(x1r.sum(axis=1)), speed,
+            self._link_recorder.add(self.t, net.seg_sum_L(x1r.sum(axis=1)),
+                                    speed if moving is None else speed * moving,
                                     net.seg_sum_L(mass))
         self.t += 1
         for key, val in obs.items():

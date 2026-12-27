@@ -27,6 +27,7 @@ def test_public_package_exposes_only_pates():
         "STATION_CONFIG_SCHEMA",
         "run_pates",
         "station_inputs",
+        "turn_delays_from_sumo_net",
         "nodal_load",
         "reactive_power",
         "window_average",

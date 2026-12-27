@@ -261,6 +261,10 @@ class SparseGPUExecutor:
         # FD demand/supply cap factor (net.capacity_factor; incidents only touch the SEPARATE
         # exit_capacity_factor, so this static base stays 1 in the no-charge regime).
         self.capacity_factor_base = self._flt(net.capacity_factor)      # [L]
+        # Turn delays per transfer entry [E]; None keeps the step without them.
+        has_delay = net.turn_phi is not None
+        self.turn_phi = self._flt(net.turn_phi) if has_delay else None
+        self.turn_delay_h = self._flt(net.turn_delay_h) if has_delay else None
         # energy (polynomial) + SOC grid params (shared; taken from the first env at reset)
         self._built = True
 
@@ -279,11 +283,13 @@ class SparseGPUExecutor:
             n = e.net
             return ([lk.id for lk in n.links], [list(q) for q in n._path_seq],
                     [n.length, n.lanes, n.vf, n.capacity, n.kc, n.kj, n.w],
-                    sorted(n.origin_arrival.items()), sorted(n.origin_paths.items()))
+                    sorted(n.origin_arrival.items()), sorted(n.origin_paths.items()),
+                    None if n.turn_delay_h is None else n.turn_delay_h.tolist())
         net0 = _net(e0)
 
         def _same_net(a, b):
             return (a[0] == b[0] and a[1] == b[1] and a[3] == b[3] and a[4] == b[4]
+                    and a[5] == b[5]
                     and all(np.array_equal(x, y) for x, y in zip(a[2], b[2], strict=True)))
 
         def _key(e):
@@ -302,7 +308,7 @@ class SparseGPUExecutor:
             if not np.array_equal(np.asarray(e.energy.omega), om0):
                 diffs.append("energy.omega")
             if e.net is not e0.net and not _same_net(_net(e), net0):
-                diffs.append("network (links, paths, base arrivals or path splits)")
+                diffs.append("network (links, paths, base arrivals, path splits or turn delays)")
             if diffs:
                 raise ValueError(
                     f"scenario {s} disagrees with scenario 0 on batch-shared config {diffs}; the "
@@ -682,7 +688,17 @@ class SparseGPUExecutor:
         comp.copy_((t - total) - y)
         total.copy_(t)
 
-    def _transfer_batched(self, xr, demand, supply, X, rowmass):
+    def _moving_share(self, speed, X, rowmass):
+        """Driving share of the link residence time [S,L]; see the numpy version."""
+        torch = self._torch
+        T = self.length[self.jt_ent_a] / torch.clamp(speed[:, self.jt_ent_a], min=1e-9)
+        row_share = torch.ones_like(rowmass)                                      # [S,M]
+        row_share[:, self.jt_rows_a] = (T / (T + self.turn_delay_h))[:, self.jt_row_ent]
+        num = torch.zeros_like(X)
+        num.index_add_(1, self.row_link, row_share * rowmass)
+        return torch.where(X > 1e-12, num / torch.clamp(X, min=1e-12), torch.ones_like(X))
+
+    def _transfer_batched(self, xr, demand, supply, X, rowmass, k):
         """Batched [S,M,B] junction transfer, mirroring _transfer_flows_sparse_vec."""
         torch = self._torch
         S, _M, _B = self.S, self.M, self.B
@@ -695,7 +711,13 @@ class SparseGPUExecutor:
         X_ab.index_add_(1, self.jt_row_ent, rowmass[:, self.jt_rows_a])       # [S,E]
         Xa = X[:, self.jt_ent_a]
         P_ab = torch.where(Xa > 0.0, X_ab / Xa, torch.zeros_like(Xa))
-        ca = demand[:, self.jt_ent_a] * P_ab                                   # [S,E]
+        if self.turn_phi is None:
+            ca = demand[:, self.jt_ent_a] * P_ab                               # [S,E]
+        else:
+            a = self.jt_ent_a
+            Ceff_a = self.capacity[a] * self.capacity_factor_base[a]
+            ca = (torch.minimum(self.turn_phi * self.vf[a] * k[:, a], Ceff_a)
+                  * self.lanes[a] * P_ab)
         Dem = torch.zeros(S, C, dtype=xr.dtype, device=self.device)
         Dem.index_add_(1, self.jt_ent_cell, ca)                                # [S,C]
         f_into = torch.minimum(supply[:, self.jt_cell_b], Dem)                 # [S,C]
@@ -786,14 +808,19 @@ class SparseGPUExecutor:
         if self._any_fixed:                                                      # fixed-speed scenarios: xi(ref)
             xi = torch.where(self.is_fixed.view(S, 1),
                              self.xi_fixed.view(S, 1).expand(S, self.L), xi)
+        seen_speed = speed
+        if self.turn_delay_h is not None:                                        # time, not distance
+            moving = self._moving_share(speed, X, rowmass)
+            xi = xi * moving
+            seen_speed = speed * moving
 
         if self.link_observer_enabled:
             # X is the end-of-step total of the previous step (see enable_link_observer).
             self._link_observer_add(self.link_veh_bins, X, graph_mode,
                                     shift=self.link_observer_bin_steps - 1)
-            self._link_observer_add(self.link_speed_bins, speed, graph_mode)
+            self._link_observer_add(self.link_speed_bins, seen_speed, graph_mode)
 
-        out_r, _in_r = self._transfer_batched(xr, demand, supply, X, rowmass)
+        out_r, _in_r = self._transfer_batched(xr, demand, supply, X, rowmass, k)
         exit_r = self._sink_exit_batched(xr, demand, rowmass, exit_capf)
         out_r = out_r + exit_r
         origin_in, new_queue = self._origin_inflow_batched(

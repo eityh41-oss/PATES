@@ -175,6 +175,7 @@ def _validate_scenario(sc: Mapping[str, Any], name: str) -> None:
         raise ValueError(
             f"scenario {name!r}: no arrivals entry for origin link(s) {missing}; "
             "every path's first link needs an arrival rate (0 is allowed)")
+    _validate_turn_delays(net.get("turn_delays"), links, name)
     nodes = net.get("nodes")
     if nodes is not None:
         _validate_nodes(nodes, links, name)
@@ -185,6 +186,38 @@ def _validate_scenario(sc: Mapping[str, Any], name: str) -> None:
             "upstream by another path; origin inflow is limited by the link supply "
             "without netting transfers onto the same link, so origin links must "
             "only start paths")
+
+
+def _validate_turn_delays(rows: Any, links: Mapping[str, Mapping], name: str) -> None:
+    """Check the optional ``network.turn_delays`` list of ``{from, to, delay_s}``."""
+    if rows is None:
+        return
+    if not isinstance(rows, (list, tuple)):
+        raise ValueError(f"scenario {name!r}: network.turn_delays must be a list of "
+                         "{from, to, delay_s} entries")
+    seen = set()
+    for row in rows:
+        if not isinstance(row, Mapping) or set(row) != {"from", "to", "delay_s"}:
+            raise ValueError(f"scenario {name!r}: a turn_delays entry needs exactly the "
+                             f"keys from, to and delay_s, got {row!r}")
+        a, b = row["from"], row["to"]
+        for lid in (a, b):
+            if lid not in links:
+                raise ValueError(f"scenario {name!r}: turn_delays use unknown link {lid!r}")
+        if links[a]["to"] != links[b]["from"]:
+            raise ValueError(f"scenario {name!r}: turn_delays movement {a!r} -> {b!r} is "
+                             "not a movement of the network (the links do not meet)")
+        if (a, b) in seen:
+            raise ValueError(f"scenario {name!r}: duplicate turn_delays movement "
+                             f"{a!r} -> {b!r}")
+        seen.add((a, b))
+        try:
+            ok = math.isfinite(float(row["delay_s"])) and float(row["delay_s"]) >= 0.0
+        except (TypeError, ValueError):
+            ok = False
+        if not ok:
+            raise ValueError(f"scenario {name!r}: turn_delays movement {a!r} -> {b!r} needs "
+                             f"a finite delay_s >= 0, got {row['delay_s']!r}")
 
 
 def _validate_nodes(nodes: Any, links: Mapping[str, Mapping], name: str) -> None:
@@ -950,7 +983,7 @@ def run_pates(
         allocates no station history: ``per_station.npz`` then holds only
         ``station_ids``, ``plugs`` and ``epoch_s``, and ``summary["per_station"]``
         is ``None``. The ``station`` and ``conservation`` totals are the same
-        either way. The paper's GPU timings were measured without the series.
+        either way.
     link_interval_s:
         Length of a ``per_link.npz`` interval in seconds, rounded to a whole
         number ``k >= 1`` of road steps. ``None`` picks the smallest ``k`` that

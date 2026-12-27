@@ -16,6 +16,11 @@ number of lanes.
 Junction flux (general form; reduces to the linear, diverge and merge cases):
     f_{a->b} = min( s_b , sum_a' d_a'*P_{a'->b} ) * ( d_a*P_{a->b} / sum_a' d_a'*P_{a'->b} )
 where P_{a->b} is the share of link-a vehicles whose next link is b.
+
+Turn delays (optional, ``network.turn_delays``): a movement a->b with delay
+delta uses min(phi*vf*k, C) per lane instead of d_a, with
+phi = tau_a / (tau_a + delta) and tau_a = length_a / vf_a. The mean free-flow
+residence time on a becomes tau_a + delta; capacity and supply do not change.
 """
 import numpy as np
 
@@ -50,7 +55,8 @@ class Path:
 
 
 class Network:
-    def __init__(self, links, paths, arrivals, num_soc_bins):
+    def __init__(self, links, paths, arrivals, num_soc_bins, turn_delays=None):
+        """``turn_delays`` maps ``(from link id, to link id)`` to seconds."""
         self.links = list(links)
         self.paths = list(paths)
         self.num_soc_bins = int(num_soc_bins)
@@ -81,6 +87,29 @@ class Network:
         self._path_seq = [[self.link_index[lid] for lid in p.links] for p in self.paths]
 
         self._build_topology(arrivals)
+        self._build_turn_delays(turn_delays or {})
+
+    # -- turn delays ---------------------------------------------------------
+    def _build_turn_delays(self, turn_delays):
+        """Per-transfer-entry delay [h] and free-flow demand factor, or ``None``.
+
+        Both stay ``None`` when no used movement has a positive delay, so the
+        engines then run exactly the code path without turn delays.
+        """
+        self.turn_delay_h = None        # [E] delay of each transfer entry, hours
+        self.turn_phi = None            # [E] tau / (tau + delay)
+        if not turn_delays:
+            return
+        ent_a = self.jt_ent_a
+        ent_b = self.jt_cell_b[self.jt_ent_cell]
+        ids = [lk.id for lk in self.links]
+        delay_h = np.array([float(turn_delays.get((ids[a], ids[b]), 0.0)) / 3600.0
+                            for a, b in zip(ent_a, ent_b, strict=True)], float)
+        if not (delay_h > 0.0).any():
+            return
+        tau = self.length[ent_a] / self.vf[ent_a]
+        self.turn_delay_h = delay_h
+        self.turn_phi = tau / (tau + delay_h)
 
     # -- topology ------------------------------------------------------------
     def _build_topology(self, arrivals):
@@ -261,4 +290,6 @@ class Network:
             ))
         paths = [Path(p["id"], p["links"], p["proportion"]) for p in net["paths"]]
         arrivals = dict(net["arrivals"])
-        return cls(links, paths, arrivals, num_soc_bins)
+        turn_delays = {(d["from"], d["to"]): float(d["delay_s"])
+                       for d in net.get("turn_delays") or []}
+        return cls(links, paths, arrivals, num_soc_bins, turn_delays)

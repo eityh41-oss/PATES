@@ -141,7 +141,7 @@ class TrafficEnergyStateEnv:
         fpath = _input_path(tv["file"])
         rows = []
         time_set = set()
-        with open(fpath, encoding="utf-8") as f:
+        with _open_text(fpath) as f:
             for r in _csv.DictReader(f):
                 pj = self.net.path_index.get(f"{pid_prefix}{r[pid_col]}")
                 if pj is None:
@@ -223,7 +223,7 @@ class TrafficEnergyStateEnv:
         fpath = _input_path(pp["file"])
         import csv as _csv
         n_matched = 0
-        with open(fpath, encoding="utf-8") as f:
+        with _open_text(fpath) as f:
             for r in _csv.DictReader(f):
                 pj = self.net.path_index.get(f"{pid_prefix}{r[pid_col]}")
                 if pj is None:
@@ -329,7 +329,7 @@ class TrafficEnergyStateEnv:
         self.arrival_soc_dist_params = {}                    # path index -> (mean,std,lo,hi)
         import csv as _csv
         n_matched = 0
-        with open(fpath, encoding="utf-8") as f:
+        with _open_text(fpath) as f:
             for r in _csv.DictReader(f):
                 pj = self.net.path_index.get(f"{pid_prefix}{r[pid_col]}")
                 if pj is None:
@@ -522,6 +522,25 @@ class TrafficEnergyStateEnv:
         speed = np.clip(speed, 0.0, net.vf)
         return k, demand, supply, speed
 
+    def _moving_share(self, speed, X, rowmass):
+        """Share of the residence time on each link spent driving [L], or ``None``.
+
+        With turn delays, a vehicle on link a heading to b spends
+        ``T = length / speed`` driving and ``delay_ab`` turning; the share is the
+        vehicle-weighted mean of ``T / (T + delay_ab)`` (1 for vehicles that leave
+        the network on a). It multiplies the consumption rate, so energy per
+        vehicle-km does not change, and the reported link speed.
+        """
+        net = self.net
+        if net.turn_delay_h is None:
+            return None
+        ent_a = net.jt_ent_a
+        T = net.length[ent_a] / np.maximum(speed[ent_a], 1e-9)
+        row_share = np.ones(net.M, float)
+        row_share[net.jt_rows_a] = (T / (T + net.turn_delay_h))[net.jt_row_ent]
+        num = net.seg_sum_L(row_share * rowmass)
+        return np.where(X > 1e-12, num / np.maximum(X, 1e-12), 1.0)
+
     def _transfer_flows_sparse_vec(self, xr, demand, supply, X, rowmass):
         """Vectorised [M,B] junction transfer driven by the flat indices net.jt_*.
 
@@ -544,7 +563,14 @@ class TrafficEnergyStateEnv:
         Xa = X[ent_a]
         with np.errstate(divide="ignore", invalid="ignore"):
             P_ab = np.where(Xa > 0.0, X_ab / Xa, 0.0)
-        ca = demand[ent_a] * P_ab                                            # [E] >= 0
+        if net.turn_phi is None:
+            ca = demand[ent_a] * P_ab                                        # [E] >= 0
+        else:
+            # Turn delays scale the free-flow part of the demand, before the capacity cap.
+            k_a = Xa / (net.length[ent_a] * net.lanes[ent_a])
+            Ceff_a = net.capacity[ent_a] * net.capacity_factor[ent_a]
+            ca = (np.minimum(net.turn_phi * net.vf[ent_a] * k_a, Ceff_a)
+                  * net.lanes[ent_a] * P_ab)
         Dem = np.bincount(cell, weights=ca, minlength=C)                     # [C] per-cell demand
         f_into = np.minimum(supply[net.jt_cell_b], Dem)                     # [C] supply cap
         Dem_e = Dem[cell]
@@ -650,6 +676,9 @@ class TrafficEnergyStateEnv:
         X = net.seg_sum_L(rowmass)                        # [L] link totals
         k, demand, supply, speed = self._fd_from_X(X)
         xi = self._xi_eval(speed)
+        moving = self._moving_share(speed, X, rowmass)
+        if moving is not None:                            # turn delays: time, not distance
+            xi = xi * moving
 
         out_r, in_r = self._transfer_flows_sparse_vec(xr, demand, supply, X, rowmass)
         exit_r = self._sink_exit_sparse(xr, demand, rowmass)

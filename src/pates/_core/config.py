@@ -7,16 +7,36 @@ loader accepts YAML and JSON.
 
 import copy
 import json
+from pathlib import Path
 
 import yaml
 
+#: Scenario blocks and their keys that name input files.
+_FILE_KEYS = {
+    "time_varying_arrivals": ("file",),
+    "per_path_arrival_soc": ("file",),
+    "per_path_soc_distribution": ("file", "vehicle_soc_file", "vehicle_path_file"),
+}
+
 
 def load_config(path):
-    """Load a config from a ``.yaml``/``.yml`` or ``.json`` file into a dict."""
+    """Load a config from a ``.yaml``/``.yml`` or ``.json`` file into a dict.
+
+    A relative input file named in a scenario is taken from the directory of the
+    config file if it exists there; other names are left as they are.
+    """
     with open(path, encoding="utf-8") as f:
-        if str(path).endswith(".json"):
-            return json.load(f)
-        return yaml.safe_load(f)
+        cfg = json.load(f) if str(path).endswith(".json") else yaml.safe_load(f)
+    base = Path(path).resolve().parent
+    scenarios = cfg.get("scenarios") if isinstance(cfg, dict) else None
+    for sc in (scenarios.values() if isinstance(scenarios, dict) else ()):
+        for block, keys in _FILE_KEYS.items():
+            row = sc.get(block) if isinstance(sc, dict) else None
+            for key in keys if isinstance(row, dict) else ():
+                name = row.get(key)
+                if isinstance(name, str) and not Path(name).is_absolute() and (base / name).exists():
+                    row[key] = str(base / name)
+    return cfg
 
 
 def deep_merge(base, overrides):
