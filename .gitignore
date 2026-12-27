@@ -14,5 +14,9 @@ dist/
 
 # Run outputs
 outputs/
+
+# Reproduction package: downloaded data and generated figures
+paper/data/
+paper/output/
 *.npz
 !tests/data/expected/*.npz

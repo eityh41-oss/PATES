@@ -3,7 +3,7 @@ message: "If you use PATES, please cite the accompanying paper and this software
 title: "PATES: Path-Aware Traffic–Energy State Modelling"
 type: software
 version: 1.0.0
-date-released: 2026-11-26
+date-released: 2026-12-27
 url: "https://github.com/eityh41-oss/PATES"
 repository-code: "https://github.com/eityh41-oss/PATES"
 license: MIT

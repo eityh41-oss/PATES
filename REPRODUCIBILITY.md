@@ -59,16 +59,18 @@ python scripts/run_pates_campaign.py \
 ```
 
 Each scenario produces its own self-contained result bundle, and the campaign
-root receives `campaign_summary.json`. The scripts that run the two reference
-methods, the Nanjing networks and the scenario inputs are not part of this
-repository.
+root receives `campaign_summary.json`.
+
+The scenarios, reference methods and figure scripts of the paper are in
+[`paper/`](paper); see [`paper/README.md`](paper/README.md).
 
 ## Consistency with the manuscript
 
-Before release, one scenario from each of the paper's two road networks was
-rerun with the public model implementation and compared with the results used
-in the manuscript; the per-station load and arrival curves agreed to within 1e-9 kW
-and 1e-9 vehicles.
+All 200 scenarios of the paper (100 on each road network) were rerun with this
+package at the paper's settings: 60 SOC bins, a 12 s step and junction turn
+delays. The runs were compared with the archived results behind the manuscript.
+Station power agreed to within 1e-9 kW and vehicle arrivals to within 1e-11
+vehicles at every station and step.
 
 ## Hardware interpretation
 
@@ -77,11 +79,12 @@ manuscript therefore uses cross-hardware curves to compare demand sensitivity,
 not to claim an architecture-neutral algorithmic speedup. Multi-GPU results
 measure independent-scenario throughput rather than single-scenario latency.
 
-The manuscript's GPU wall times were measured without per-station time
-series. By default `run_pates` records `load_kw`, `arrivals_veh` and
-`queue_veh` for every station and epoch, which on large station sets adds
-roughly 20 % to a GPU run. To time a run as in the manuscript, switch the
-series off:
+The closed-loop times in the manuscript (76.9 s for 9,000 steps on an idle
+A100-SXM4-80GB, median of three runs per fleet size) cover graph capture,
+warm-up and execution, with the per-station series recorded. Model construction
+and output writing are not included. This is what `wall_time_s` in `summary.json`
+reports. Recording the station series adds about 21 % on that case; the earlier
+multi-GPU throughput test was run without it. To switch the series off:
 
 ```bash
 pates-run \
@@ -100,4 +103,4 @@ pates-run \
 `scripts/run_pates_campaign.py`.) The `station` and `conservation` totals in
 `summary.json` are the same with and without the series; `per_station.npz`
 then keeps only `station_ids`, `plugs` and `epoch_s`, and `per_station` in the
-summary is `null`. `wall_time_s` in `summary.json` covers the simulation only.
+summary is `null`.

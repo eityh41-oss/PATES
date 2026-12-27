@@ -4,7 +4,8 @@ PATES is the open-source implementation of the **path-aware traffic-energy
 state model** with closed-loop charging stations. It advances, in one time step:
 
 - vehicle cohorts indexed by path, road link and state-of-charge (SOC) bin;
-- road sending/receiving constraints along each path;
+- road sending/receiving constraints along each path, with optional junction
+  turn delays;
 - driving-energy consumption, which moves cohorts to lower SOC bins;
 - diversion of low-SOC cohorts into stations and a station-level
   proportional-service fluid waiting pool;
@@ -167,9 +168,52 @@ The road file (YAML or JSON) has `energy`, `numerics`, `fd_default`,
 - `network.nodes` may give plotting coordinates `{node_id: [x, y]}`. The
   model does not use them; if present, every node used by a link needs two
   finite numbers. They are kept in `config_resolved.json`;
+- `network.turn_delays` may give junction turn delays, see
+  [Turn delays](#turn-delays);
+- input files named in a scenario (`file`, `vehicle_soc_file`,
+  `vehicle_path_file`) may be gzip-compressed (`.gz`). A relative name is looked
+  up next to the road file first, then in the working directory;
 - link speeds above `energy.v_valid_max_kmh` give a warning, because the
   energy polynomial is extrapolated above its fitted range;
 - unknown top-level keys are ignored.
+
+### Turn delays
+
+A vehicle that turns at a junction brakes and accelerates again. The optional
+list `network.turn_delays` adds this lost time per movement:
+
+```yaml
+network:
+  turn_delays:
+    - {from: l1, to: l2, delay_s: 5.4}   # seconds; movements not listed have none
+```
+
+With the free-flow travel time `tau = length / vf` of link `a` and a delay `d`
+for the movement `a -> b`, the free-flow part of the sending demand of that
+movement is multiplied by `tau / (tau + d)` before the capacity limit. The mean
+free-flow residence time on `a` becomes `tau + d`; capacity and receiving supply
+do not change. The delay adds time but no distance: the consumption rate is
+reduced so that energy per vehicle-km stays the same, and `speed_kmh` in
+`per_link.npz` includes the delay. Vehicles that leave the network or enter a
+station have no delay. Without `turn_delays`, or with all delays zero, results
+are bit-for-bit those of the model without delays. All backends support it.
+
+`turn_delays_from_sumo_net` computes the delays from the geometry of a SUMO
+network, `max(0, v_a - v_e) / 2 * (1 / decel + 1 / accel)`, where `v_a` is the
+speed limit of the approach edge and `v_e` the speed of the internal junction
+lane; acceleration and deceleration default to SUMO's passenger-car values (2.6
+and 4.5 m/s^2). It refuses a link-to-edge mapping whose lengths do not match:
+
+```python
+from pates import turn_delays_from_sumo_net
+
+cfg["scenarios"]["s"]["network"]["turn_delays"] = turn_delays_from_sumo_net(
+    "net.net.xml", cfg["scenarios"]["s"]["network"]["links"],
+    edge_of_link={"l1": "sumo_edge_7", "l2": "sumo_edge_9"})
+```
+
+The paper uses these delays in all its main results. Its System I network has no
+internal junction lanes, so only System II is affected.
 
 ## Interactive app
 
@@ -280,6 +324,7 @@ the resolved configs of the output bundle (`config_resolved.json`,
 | Energy speed | road: scenario `energy_speed_mode`, `energy_speed_ref_kmh` | `dynamic`, `fixed`; reference speed default 40 km/h | `--energy-speed-mode`, `--energy-speed-ref-kmh` |
 | Diversion rule | station: `service.diversion_rule` | `below_trigger`, `all_below_target` | `--diversion-rule` |
 | Charge to full | station: `service.target_soc: 1.0` | any target in `(trigger_soc, 1]` | `--charge-to-full` |
+| Turn delays | road: `network.turn_delays` | none, or a list of movements | none (road file) |
 | Per-vehicle SOC | road: scenario `per_path_soc_distribution` | `vehicle_soc_file` and `vehicle_path_file` | none (input files) |
 
 All backends (`cpu`, `cuda`, `cuda-graph`) support every setting.
@@ -409,9 +454,9 @@ and of its SUMO reference, where a vehicle that arrives in
 `((t - 1) * epoch_s, t * epoch_s]` is admitted at epoch `t` and draws power from
 the next interval on. Arrival, admission, completion and return times are the
 same under both conventions; only the station series are labelled one step
-earlier. Shifting every column of the PATES series by one epoch changes the
-paper's hourly load wMAPE by at most 0.057 percentage points (median 0.004)
-over its 200 scenarios.
+earlier. Shifting every column of the PATES series by one 12 s epoch changes the
+paper's hourly load wMAPE by a median of 0.016 (System I) and 0.022 (System II)
+percentage points, and by at most 0.127 over its 154 valid scenarios.
 
 **Link series.** With `record_links=True` (CLI `--record-links`),
 `per_link.npz` holds link descriptors `link_ids`, `from_node`, `to_node`,
@@ -422,7 +467,7 @@ and three float32 `[L, T]` arrays:
 - `vehicles`: mean over the interval's steps of the vehicles on the link at the
   end of each step;
 - `speed_kmh`: mean over the interval's steps of the fundamental-diagram speed
-  used to advance the link;
+  used to advance the link, reduced by the turn delays if there are any;
 - `outflow_veh`: vehicles that left the link during the interval, including
   those that entered a station or left the network.
 
@@ -482,7 +527,7 @@ Each device runs one scenario at a time; scenarios do not exchange state.
 
 ## Reference methods used in the paper
 
-The case studies compare PATES with two reference methods: a mesoscopic SUMO simulation coupled to an external charging-station controller, and a static traffic assignment user equilibrium with a threshold charging policy (TAP-UE).
+The case studies compare PATES with two reference methods: a SUMO simulation coupled to an external charging-station controller, and a static traffic assignment user equilibrium with a threshold charging policy (TAP-UE).
 In each of the 200 scenarios (100 per road network), the three methods share the same network, the same UE paths, the same designated charging station on each path, the same vehicle departure times and the same initial SOC classes.
 The UE paths come from the TAP-UE solution. Its hourly path flows are converted into individual vehicle routes that keep each source vehicle's identifier, departure time and initial SOC, and both PATES and SUMO are run on these routes.
 
@@ -490,7 +535,8 @@ The UE paths come from the TAP-UE solution. Its hourly path flows are converted 
 
 SUMO provides the vehicle-level reference. An external controller attached to SUMO handles the charging decision, station service and re-entry.
 
-- SUMO runs in mesoscopic mode (`mesosim`) with a 1 s step and teleporting disabled. All SUMO results in the 200-scenario comparison come from mesoscopic runs; that comparison contains no microscopic SUMO runs.
+- The primary reference is microscopic SUMO 1.27.1 with a 1 s step and time-based teleporting disabled. Of the 200 microscopic runs, 154 drained without any teleport and are the accuracy references (94 in System I, 60 in System II). Collision teleports stopped 39 System II runs, five runs deadlocked and two failed numerically. The supplementary material reports results with these runs included.
+- The same scenarios were also run in mesoscopic mode (`mesosim`). These runs serve as a cross-check. A few supplementary studies (20 sampled scenarios, hosting capacity) use the mesoscopic reference only; the supplementary material states which one is used.
 - Each vehicle carries a continuous SOC that is reduced at every step by the same speed-dependent energy-consumption function used by PATES, evaluated at the vehicle's own SUMO speed.
 - The charging decision is made when a vehicle leaves its designated station link. The SOC at that boundary is computed from the odometer, and the vehicle charges only if this SOC is strictly below 0.3; each vehicle charges at most once.
 - A charging vehicle is removed from the road network. Its energy need is the difference between the target SOC and its boundary SOC, both evaluated on a fixed reference SOC grid whose bin edge lies on the trigger and whose release-bin centre is the target SOC (0.8083).
@@ -517,22 +563,25 @@ The three methods share demand and routes. They differ in how they represent whe
 - Time: TAP-UE assigns each vehicle's charging energy to its departure hour. PATES and SUMO resolve when vehicles arrive, wait and charge, at a 12 s station epoch.
 - Energy: TAP-UE uses free-flow link energy. SUMO uses each vehicle's simulated speed, and PATES uses the link speed of each cohort.
 - Station service: TAP-UE has no service process. SUMO uses a discrete first-come-first-served queue, and PATES uses a proportional-service fluid pool.
-- Traffic: SUMO moves individual vehicles mesoscopically. PATES propagates path-link-energy cohorts, and TAP-UE is a static equilibrium.
+- Traffic: SUMO moves individual vehicles. PATES propagates path-link-energy cohorts, and TAP-UE is a static equilibrium.
 - Horizon: TAP-UE covers 24 h, while PATES and SUMO run until all demand has been served. Errors against SUMO use hourly mean power over the first 24 h.
 
 ### Availability
 
-The scripts that run the two reference methods, the Nanjing networks and the scenario inputs are not part of this repository, and running PATES requires neither SUMO nor any optimisation solver.
+Both reference methods are in [`paper/baselines`](paper/baselines). The PATES
+package itself needs neither SUMO nor an optimisation solver.
+
+## Reproducing the paper
+
+[`paper/`](paper) holds the code behind the figures and tables of the paper and
+its supplementary material, the runner for all PATES cases, and the reference
+methods. Scenario inputs, networks and archived results are a separate download
+on the release page. Start with [`paper/README.md`](paper/README.md).
 
 ## Supplementary material
 
 [`docs/PATES_supplementary.pdf`](docs/PATES_supplementary.pdf) is the
-supplementary material of the accompanying paper. It reports the path-SOC state
-ablations, alternative charging rules, undervoltage detection on synthetic
-feeders, SOC-grid and station-admission tests, and computational cost. The
-state projections and the alternative charging and energy settings used there
-are included in this release (see [Model switches](#model-switches)). The
-feeder-evaluation scripts are not included.
+supplementary material of the paper.
 
 ## Development
 

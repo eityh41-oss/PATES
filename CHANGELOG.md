@@ -1,6 +1,33 @@
 # Changelog
 
-## 1.0.0 — 2026-11-26
+## 1.0.0 — 2026-12-27
+
+Reissue of 1.0.0 with the model used for the revised paper.
+
+- Junction turn delays (`network.turn_delays`) on every backend, and
+  `turn_delays_from_sumo_net`, which computes them from a SUMO network and
+  refuses a link-to-edge mapping whose lengths do not match.
+- Optional model switches, all off by default and supported on every
+  backend: on-road state projections for diagnostic comparisons
+  (`numerics.state_projection`: `independent`, `mean`), a fixed reference
+  speed for the energy model (`energy_speed_mode: fixed`), a station diversion
+  rule that charges every vehicle below the target SOC
+  (`service.diversion_rule: all_below_target`), and per-path arrival SOC
+  distributions built from per-vehicle SOC files. The first three have
+  `pates-run` options (`--state-projection`, `--energy-speed-mode`,
+  `--energy-speed-ref-kmh`, `--diversion-rule`, `--charge-to-full`).
+- Scenario input files may be gzip-compressed and are looked up next to the road
+  file first.
+- CUDA graphs are captured on a stream of the run's own device, which fixes runs
+  on a device other than the default one.
+- `paper/`: the code behind the figures and tables of the paper and its
+  supplementary material, with the SUMO and TAP-UE reference methods.
+- Updated supplementary material.
+- The README describes the microscopic SUMO reference of the revised paper.
+
+Without the new settings, results are bit-for-bit those of the first issue.
+
+## 1.0.0, first issue — 2026-11-26
 
 Initial public release.
 
@@ -17,15 +44,6 @@ Initial public release.
   arrival and queue curves; `record_stations=False` skips the curves.
 - Optional per-link time series (`per_link.npz`: vehicles, speed, outflow)
   via `record_links=True`.
-- Optional model switches, all off by default and supported on every
-  backend: on-road state projections for diagnostic comparisons
-  (`numerics.state_projection`: `independent`, `mean`), a fixed reference
-  speed for the energy model (`energy_speed_mode: fixed`), a station diversion
-  rule that charges every vehicle below the target SOC
-  (`service.diversion_rule: all_below_target`), and per-path arrival SOC
-  distributions built from per-vehicle SOC files. Each has a `pates-run`
-  option (`--state-projection`, `--energy-speed-mode`,
-  `--energy-speed-ref-kmh`, `--diversion-rule`, `--charge-to-full`).
 - `pates.reporting`: window averages, nodal load and reactive power.
 - `pates-run` command line (also `python -m pates`) and the `PATESEnv` and
   `run_pates` Python API, with packaged example inputs.
@@ -34,4 +52,4 @@ Initial public release.
 - `scripts/run_pates_campaign.py` for running independent scenarios across
   devices.
 - Tests for the station service, the closed loop, input validation, GPU
-  backends, the model switches and stored regression cases.
+  backends and stored regression cases.
