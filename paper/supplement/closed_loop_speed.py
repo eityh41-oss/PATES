@@ -3,8 +3,8 @@
 System II, 10,000 to 100,000 vehicles, 30 h. Inputs in
 ``supplement/closed_loop/``: SUMO wall times on the two servers, the A100
 timing runs of PATES (with delays, and two controls), its runs without delays
-on an idle RTX 4090 and on shared A100s, the energy check of the timed runs
-against Fig. 6 and hourly system power of the three methods. Writes ``tab_closed_loop_speed.csv``.
+on an idle RTX 4090, the energy check of the timed runs against Fig. 6 and
+hourly system power of the three methods. Writes ``tab_closed_loop_speed.csv``.
 """
 from __future__ import annotations
 
@@ -18,20 +18,20 @@ from paper.supplement.report import Check, check_row, show
 
 FLEETS = tuple(range(10000, 100001, 10000))
 STEPS_30H = 9000
-#: fleet -> SUMO micro, meso (s); speedup micro, meso; same micro, meso; shared micro, meso.
+#: fleet -> SUMO micro, meso (s); speedup micro, meso; same server micro, meso.
 PAPER = {
-    10000: (408, 305, 5.30, 3.96, 2.2, 1.8, 3.5, 2.6),
-    20000: (788, 581, 10.25, 7.56, 4.6, 3.3, 4.3, 3.2),
-    30000: (1157, 802, 15.04, 10.42, 8.2, 5.4, 10.6, 7.4),
-    40000: (1466, 1074, 19.05, 13.96, 11.2, 7.0, 9.8, 7.2),
-    50000: (1824, 1272, 23.71, 16.53, 13.9, 8.8, 9.4, 6.5),
-    60000: (2029, 1504, 26.38, 19.55, 17.7, 10.6, 7.8, 5.8),
-    70000: (None, 1722, None, 22.39, None, 12.4, None, 9.7),
-    80000: (8830, 1836, None, 23.88, None, 14.3, None, 7.7),
-    90000: (None, 2071, None, 26.93, None, 17.9, None, 10.4),
-    100000: (3001, 2230, 39.03, 29.00, 31.1, 19.5, 10.8, 8.0),
+    10000: (408, 305, 5.30, 3.96, 2.2, 1.8),
+    20000: (788, 581, 10.25, 7.56, 4.6, 3.3),
+    30000: (1157, 802, 15.04, 10.42, 8.2, 5.4),
+    40000: (1466, 1074, 19.05, 13.96, 11.2, 7.0),
+    50000: (1824, 1272, 23.71, 16.53, 13.9, 8.8),
+    60000: (2029, 1504, 26.38, 19.55, 17.7, 10.6),
+    70000: (None, 1722, None, 22.39, None, 12.4),
+    80000: (8830, 1836, None, 23.88, None, 14.3),
+    90000: (None, 2071, None, 26.93, None, 17.9),
+    100000: (3001, 2230, 39.03, 29.00, 31.1, 19.5),
 }
-DECIMALS = (0, 0, 2, 2, 1, 1, 1, 1)
+DECIMALS = (0, 0, 2, 2, 1, 1)
 
 
 def read(name: str) -> list[dict]:
@@ -50,12 +50,11 @@ def a100_times(variant: str, column: str) -> dict[int, list[float]]:
     return out
 
 
-def no_delay_runs(gpu: str) -> dict[int, list[tuple[float, int]]]:
-    """``fleet -> [(solve time s, steps)]`` of the runs without junction delays."""
+def no_delay_runs() -> dict[int, list[tuple[float, int]]]:
+    """``fleet -> [(solve time s, steps)]`` without junction delays, on an idle RTX 4090."""
     out: dict[int, list] = {}
     for r in read("pates_no_delay_timing.csv"):
-        if r["gpu"] == gpu:
-            out.setdefault(int(r["fleet"]), []).append((float(r["solve_s"]), int(r["steps"])))
+        out.setdefault(int(r["fleet"]), []).append((float(r["solve_s"]), int(r["steps"])))
     return out
 
 
@@ -63,10 +62,7 @@ def table() -> dict[int, list]:
     """The rows of tab:closed-speed; ``None`` where no value is reported."""
     first, second = by_fleet("sumo_wall_time.csv"), by_fleet("sumo_wall_time_second_server.csv")
     solve = a100_times("main", "solve_s")
-    best = {}
-    for gpu in ("rtx4090_idle", "a100_shared"):
-        runs = no_delay_runs(gpu)
-        best[gpu] = {n: STEPS_30H * min(v)[0] / min(v)[1] for n, v in runs.items()}
+    rtx4090 = {n: STEPS_30H * min(v)[0] / min(v)[1] for n, v in no_delay_runs().items()}
 
     def ratio(value: str, seconds: float):
         return float(value) / seconds if value else None
@@ -80,10 +76,8 @@ def table() -> dict[int, list]:
         rows[n] = [float(row["micro_wall_30h_s"]) if row["micro_wall_30h_s"] else None,
                    float(row["meso_wall_30h_s"]),
                    ratio(micro, median), ratio(row["meso_wall_30h_s"], median),
-                   ratio(second[n]["micro_wall_30h_s_server2"], best["rtx4090_idle"][n]),
-                   ratio(second[n]["meso_wall_30h_s_server2"], best["rtx4090_idle"][n]),
-                   ratio(micro, best["a100_shared"][n]),
-                   ratio(row["meso_wall_30h_s"], best["a100_shared"][n])]
+                   ratio(second[n]["micro_wall_30h_s_server2"], rtx4090[n]),
+                   ratio(second[n]["meso_wall_30h_s_server2"], rtx4090[n])]
     return rows
 
 
@@ -128,18 +122,13 @@ def timing_checks() -> list[Check]:
 
 
 def other_gpu_checks() -> list[Check]:
-    idle = no_delay_runs("rtx4090_idle")
+    idle = no_delay_runs()
     per_step = [1000 * np.median([w / s for w, s in v]) for v in idle.values()]
     spread = max((max(w for w, _ in v) - min(w for w, _ in v)) / min(w for w, _ in v)
                  for v in idle.values())
     total = [STEPS_30H * min(v)[0] / min(v)[1] for v in idle.values()]
     steps = [v[0][1] for v in idle.values()]
-    idle_a100_step = 62.7 / STEPS_30H
-    shared = [w / n / idle_a100_step for v in no_delay_runs("a100_shared").values() for w, n in v]
-    return [Check("runs on shared A100s", 30, len(shared), 0),
-            *check_row("shared A100 step time over idle", (1.7, 5.4),
-                       (min(shared), max(shared)), 1),
-            Check("RTX 4090, 9,000 steps (about, s)", 95, float(np.median(total)), 0),
+    return [Check("RTX 4090, 9,000 steps (about, s)", 95, float(np.median(total)), 0),
             *check_row("RTX 4090 step cost range (ms)", (10.56, 10.59),
                        (min(per_step), max(per_step))),
             Check("variation of step cost (%)", 0.4,
@@ -181,8 +170,7 @@ def main() -> list[Check]:
     with open(output_file("tab_closed_loop_speed.csv"), "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(("fleet", "sumo_micro_s", "sumo_meso_s", "speedup_micro",
-                         "speedup_meso", "same_micro", "same_meso", "shared_micro",
-                         "shared_meso"))
+                         "speedup_meso", "same_server_micro", "same_server_meso"))
         writer.writerows((n, *("" if v is None else f"{v:.4f}" for v in r))
                          for n, r in rows.items())
     checks = (table_checks(rows) + timing_checks() + other_gpu_checks() + energy_checks()
