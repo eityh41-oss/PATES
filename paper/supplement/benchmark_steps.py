@@ -1,4 +1,4 @@
-"""Time one configuration of the step benchmark (Fig. S5 and "Step Time and Memory").
+"""Time one configuration of the step benchmark (Fig. S6 and "Step Time and Memory").
 
     python -m paper.supplement.benchmark_steps --backend cuda-graph --bins 300
 

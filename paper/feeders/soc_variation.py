@@ -1,4 +1,4 @@
-"""Table S3 and the text of "Detection Under Within-Path SOC Variation".
+"""Table S12 and the text of "Detection Under Within-Path SOC Variation".
 
 Reads ``feeders/loads_soc_variation.npz`` (two representative scenarios, widths
 0.03-0.15, mesoscopic SUMO as reference) and
@@ -18,7 +18,7 @@ from paper.feeders.network import Feeder
 
 METHODS = ("PATES", "PATES-M", "PATES-I", "W1")
 WIDTHS = ("0.03", "0.06", "0.09", "0.12", "0.15")
-#: Table S3: reference events, then (miss, false alarm) of PATES, PATES-M, PATES-I, W1.
+#: Table S12: reference events, then (miss, false alarm) of PATES, PATES-M, PATES-I, W1.
 PAPER_TABLE_S3 = {
     "0.03": ("300", ".247 .201", ".247 .201", ".440 .120", ".247 .204"),
     "0.06": ("290", ".228 .185", ".224 .191", ".441 .095", ".228 .185"),
@@ -62,7 +62,7 @@ def pooled_events(file_name: str) -> list[dict]:
 
 
 def representative_report(rows: list[dict]) -> Report:
-    report = Report("Table S3 (within-path SOC variation, mesoscopic reference)")
+    report = Report("Table S12 (within-path SOC variation, mesoscopic reference)")
     system2 = {(r["width"], r["method"]): r for r in rows
                if r["scenario"] == REPRESENTATIVE["II"] and r["event_type"] == LOW_VOLTAGE}
     for width in WIDTHS:

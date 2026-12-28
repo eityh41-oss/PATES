@@ -1,4 +1,4 @@
-"""Table S2, Fig. S3 and the Miss/FA columns of Table I: undervoltage detection.
+"""Table S11, Fig. S3 and the Miss/FA columns of Table I: undervoltage detection.
 
 Reads ``feeders/loads_base_<scenario>.npz`` (15-min station loads of microscopic
 SUMO, PATES, PATES-I, PATES-M, TAP-UE and the rule variants W1-W3 in the two
@@ -32,7 +32,7 @@ from paper.feeders.loads import base_loads
 from paper.feeders.network import Feeder
 
 SOURCES = ("SUMO", "PATES", "PATES-I", "PATES-M", "TAP-UE", "W1", "W2", "W3")
-#: Table S2: events, miss rate, false-alarm share.
+#: Table S11: events, miss rate, false-alarm share.
 PAPER_TABLE_S2 = {
     "SUMO": ("299", "0.000", "0.000"), "PATES": ("286", "0.227", "0.192"),
     "PATES-I": ("191", "0.441", "0.126"), "PATES-M": ("286", "0.227", "0.192"),
@@ -122,7 +122,7 @@ def figure(rows: list[dict]) -> None:
 
 
 def table_report() -> Report:
-    report = Report("Table S2 and Table I (Miss, FA)")
+    report = Report("Table S11 and Table I (Miss, FA)")
     base = select("II")
     for source, (events, miss, false_alarm) in PAPER_TABLE_S2.items():
         row = base[source]

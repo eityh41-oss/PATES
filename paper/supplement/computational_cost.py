@@ -1,9 +1,9 @@
-"""Fig. S5 and "Step Time and Memory", from the stored measurements.
+"""Fig. S6 and "Step Time and Memory", from the stored measurements.
 
 Inputs: ``supplement/step_benchmark.csv`` (one row per timed repetition, idle
 A100 and Xeon 8473C; see :mod:`paper.supplement.benchmark_steps`) and
 ``supplement/closed_loop/eight_gpu_campaign.csv``. Writes
-``figS5_step_cost.pdf/png``.
+``figS6_step_cost.pdf/png``.
 """
 from __future__ import annotations
 
@@ -107,7 +107,7 @@ def figure(data: dict) -> None:
     fig.legend(handles=handles, loc="upper center", ncol=2, fontsize=7)
     fig.tight_layout(rect=(0, 0, 1, 0.89))
     for ext in ("pdf", "png"):
-        fig.savefig(output_file(f"figS5_step_cost.{ext}"), dpi=300)
+        fig.savefig(output_file(f"figS6_step_cost.{ext}"), dpi=300)
     plt.close(fig)
 
 
@@ -115,7 +115,7 @@ def main() -> list[Check]:
     data = measurements()
     figure(data)
     checks = checks_of(data)
-    show("Fig. S5 and step cost", checks)
+    show("Fig. S6 and step cost", checks)
     return checks
 
 

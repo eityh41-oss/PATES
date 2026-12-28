@@ -1,9 +1,9 @@
-"""Fig. S4 and Table tab:s4: SOC discretisation on one deterministic path.
+"""Fig. S5 and Table tab:s4: SOC discretisation on one deterministic path.
 
 A pulse of 1000 vehicles crosses 50 links of 0.4 km at 40 km/h. The road
 engine of ``pates`` is stepped directly; vehicles leaving the path are sorted by
 SOC bin and tested against the station admission rule of ``pates``. No input
-files. Writes ``figS4_soc_grid.pdf/png`` and ``tab_soc_discretization.csv``.
+files. Writes ``figS5_soc_grid.pdf/png`` and ``tab_soc_discretization.csv``.
 
 ``dN`` is the diverted minus the true number of vehicles, ``D`` the energy error
 with the nominal target SOC, ``T`` the error added by the target bin centre.
@@ -182,7 +182,7 @@ def figure(values: dict) -> None:
     axes[2].set_xlabel("Number of SOC bins $B$")
     fig.tight_layout()
     for ext in ("pdf", "png"):
-        fig.savefig(output_file(f"figS4_soc_grid.{ext}"), dpi=300)
+        fig.savefig(output_file(f"figS5_soc_grid.{ext}"), dpi=300)
     plt.close(fig)
 
 
@@ -200,7 +200,7 @@ def main() -> list[Check]:
                                          strict=True):
             checks.append(Check(f"case {case}, B={bins}, {name}", expected, value))
     checks.append(Check("excess count at B=60, case a (about)", 346, values["a", 60, 12][0], 0))
-    show("tab:s4 and Fig. S4", checks)
+    show("tab:s4 and Fig. S5", checks)
     return checks
 
 
