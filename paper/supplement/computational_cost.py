@@ -1,7 +1,7 @@
 """Fig. S5 and "Step Time and Memory", from the stored measurements.
 
-Inputs: ``supplement/step_benchmark.csv`` (one row per timed repetition, RTX
-4090 and Xeon 8473C; see :mod:`paper.supplement.benchmark_steps`) and
+Inputs: ``supplement/step_benchmark.csv`` (one row per timed repetition, idle
+A100 and Xeon 8473C; see :mod:`paper.supplement.benchmark_steps`) and
 ``supplement/closed_loop/eight_gpu_campaign.csv``. Writes
 ``figS5_step_cost.pdf/png``.
 """
@@ -44,23 +44,29 @@ def checks_of(data: dict) -> list[Check]:
                       for s in REPRESENTATIVE for b in BINS]
     eager = {s: [step_ms(s, "eager", b) / step_ms(s, "graph", b) for b in BINS]
              for s in REPRESENTATIVE}
+    spread = {backend: max(100 * (np.max(e["per_step_ms"]) / np.min(e["per_step_ms"]) - 1)
+                           for key, e in data.items() if key[1] == backend)
+              for backend in BACKENDS}
     capture = [float(np.median(data[s, "graph", b]["capture_s"]))
                for s in REPRESENTATIVE for b in BINS]
     rows = inputs.read_csv("supplement", "closed_loop", "eight_gpu_campaign.csv")
     one = min(float(r["wall_s"]) for r in rows if r["gpus"] == "1")
     eight = min(float(r["wall_s"]) for r in rows if r["gpus"] == "8")
-    return [Check("CPU / graph step time, low", 77, min(cpu_over_graph), 0),
-            Check("CPU / graph step time, high", 146, max(cpu_over_graph), 0),
-            Check("eager / graph, I, B=60", 1.47, eager["I"][0]),
-            Check("eager / graph, I, B=300", 1.05, eager["I"][2]),
-            Check("eager / graph, II, low", 0.97, min(eager["II"])),
-            Check("eager / graph, II, high", 1.05, max(eager["II"])),
+    return [Check("CPU / graph step time, low", 50, min(cpu_over_graph), 0),
+            Check("CPU / graph step time, high", 225, max(cpu_over_graph), 0),
+            Check("eager / graph, I, B=60", 1.89, eager["I"][0]),
+            Check("eager / graph, I, B=300", 1.24, eager["I"][2]),
+            Check("eager / graph, II, B=60", 1.26, eager["II"][0]),
+            Check("eager / graph, II, B=300", 1.04, eager["II"][2]),
             Check("peak memory, I, B=300 (GB)", 5.14,
                   float(data["I", "graph", 300]["peak_mem_gb"].max())),
             Check("peak memory, II, B=300 (GB)", 13.46,
                   float(data["II", "graph", 300]["peak_mem_gb"].max())),
-            Check("graph capture, shortest (s)", 0.26, min(capture)),
-            Check("graph capture, longest (s)", 0.47, max(capture)),
+            Check("graph capture, shortest (s)", 0.30, min(capture)),
+            Check("graph capture, longest (s)", 0.48, max(capture)),
+            Check("difference between repeats, graph (%)", 0.2, spread["graph"], 1, "<="),
+            Check("difference between repeats, eager (%)", 25, spread["eager"], 0),
+            Check("difference between repeats, CPU (%)", 16, spread["cpu"], 0),
             Check("eight scenarios, one GPU (s)", 549.14, one),
             Check("eight scenarios, eight GPUs (s)", 73.56, eight),
             Check("speedup on eight GPUs", 7.47, one / eight),
@@ -90,6 +96,7 @@ def figure(data: dict) -> None:
     bottom.set_title("(b)", loc="left", fontsize=8)
     bottom.set_xlabel("Number of SOC bins $B$")
     bottom.set_xticks(BINS)
+    bottom.set_ylim(0, 15)
     bottom.text(0.02, 0.97, "Filled: System I; hollow: System II\n"
                 "GPU eager and CUDA Graph overlap\nCPU backend: no GPU memory",
                 transform=bottom.transAxes, va="top", fontsize=6.5)
